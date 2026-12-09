@@ -288,11 +288,17 @@ void main() {
   });
 
   for (final scale in const [1.2, 2.0]) {
-    group('${scale}x', () {
-      // One test per screen so a failure names the screen and the remaining
-      // screens still run.
-      for (final entry in _screens.entries) {
-        testWidgets('${entry.key} fits at ${scale}x', (tester) async {
+    for (final themeEntry in <String, ThemeData>{
+      'light': AppTheme.lightTheme,
+      'dark': AppTheme.darkTheme,
+    }.entries) {
+      group('${scale}x ${themeEntry.key}', () {
+        // One test per screen so a failure names the screen and the remaining
+        // screens still run.
+        for (final entry in _screens.entries) {
+          testWidgets(
+            '${entry.key} fits at ${scale}x ${themeEntry.key}',
+            (tester) async {
           tester.view.physicalSize = const Size(360, 800);
           tester.view.devicePixelRatio = 1;
           tester.platformDispatcher.textScaleFactorTestValue = scale;
@@ -312,7 +318,7 @@ void main() {
                 sharedPreferencesProvider.overrideWithValue(preferences),
               ],
               child: MaterialApp(
-                theme: AppTheme.lightTheme,
+                theme: themeEntry.value,
                 home: MediaQuery(
                   // Second copy of the scale: the platform value covers
                   // widgets that read it directly, this covers the subtree.
@@ -339,10 +345,13 @@ void main() {
           expect(
             errors,
             isEmpty,
-            reason: '${entry.key} overflowed at ${scale}x',
+            reason:
+                '${entry.key} overflowed at ${scale}x ${themeEntry.key}',
           );
-        });
-      }
-    });
+          },
+          );
+        }
+      });
+    }
   }
 }
