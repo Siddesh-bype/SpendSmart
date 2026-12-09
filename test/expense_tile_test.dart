@@ -73,4 +73,77 @@ void main() {
 
     expect(deletes, 1);
   });
+
+  // The tile sits in a PageView here, mirroring MainScaffold's tab pager:
+  // horizontal drags on the tile must be claimed by the Slidable, never by
+  // the pager behind it.
+  testWidgets('tile swipes do not turn the enclosing PageView page', (
+    tester,
+  ) async {
+    var deletes = 0;
+    var edits = 0;
+    final controller = PageController();
+    addTearDown(controller.dispose);
+
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          expenseCategoryCatalogProvider.overrideWithValue(
+            const ExpenseCategoryCatalog.empty(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: PageView(
+            controller: controller,
+            children: [
+              Scaffold(
+                body: ExpenseTile(
+                  expense: _expense(),
+                  onDelete: () => deletes++,
+                  onEdit: () => edits++,
+                ),
+              ),
+              const Scaffold(body: Center(child: Text('Second page'))),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(controller.page, 0);
+
+    Future<void> steppedPumps() async {
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        if (!tester.binding.hasScheduledFrame) break;
+      }
+    }
+
+    // Left swipe opens the Delete pane; the pager must stay on page 0.
+    await tester.drag(find.byType(ExpenseTile), const Offset(-160, 0));
+    await steppedPumps();
+    expect(controller.page, 0);
+    expect(find.text('Delete'), findsOneWidget);
+
+    await tester.tap(find.text('Delete'));
+    await steppedPumps();
+    expect(deletes, 1);
+    expect(controller.page, 0);
+
+    // Right swipe opens the Edit pane; the pager must still stay put.
+    await tester.drag(find.byType(ExpenseTile), const Offset(320, 0));
+    await steppedPumps();
+    expect(controller.page, 0);
+    expect(find.text('Edit'), findsOneWidget);
+
+    await tester.tap(find.text('Edit'));
+    await steppedPumps();
+    expect(edits, 1);
+    expect(deletes, 1);
+    expect(controller.page, 0);
+  }, timeout: const Timeout(Duration(seconds: 40)));
 }

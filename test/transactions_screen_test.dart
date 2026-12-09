@@ -13,6 +13,7 @@ import 'package:spendsmart/providers/service_provider.dart';
 import 'package:spendsmart/screens/transactions_screen.dart';
 import 'package:spendsmart/services/storage_service.dart';
 import 'package:spendsmart/utils/theme.dart';
+import 'package:spendsmart/widgets/edit_expense_sheet.dart';
 import 'package:spendsmart/widgets/expense_tile.dart';
 
 Expense _expense({
@@ -120,6 +121,40 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Edit Expense'), findsOneWidget);
+  }, timeout: const Timeout(Duration(seconds: 40)));
+
+  testWidgets('the guarded edit sheet cannot be dragged away', (tester) async {
+    await seed(
+      tester,
+      _expense(id: 'e1', title: 'Groceries', amount: 100),
+    );
+    await pumpScreen(tester);
+
+    await tester.tap(find.byType(ExpenseTile));
+    await tester.pumpAndSettle();
+    expect(find.byType(EditExpenseSheet), findsOneWidget);
+
+    Future<void> steppedPumps() async {
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+        if (!tester.binding.hasScheduledFrame) break;
+      }
+    }
+
+    // Drag down from the sheet header, the way a user dismisses a sheet.
+    // The route is enableDrag:false, so nothing may dismiss it; the inner
+    // scrollable may bounce, but the sheet itself must stay.
+    final headerCenter = tester.getCenter(find.text('Edit Expense'));
+    await tester.dragFrom(headerCenter, const Offset(0, 400));
+    await steppedPumps();
+    expect(find.byType(EditExpenseSheet), findsOneWidget);
+    expect(find.text('Edit Expense'), findsOneWidget);
+
+    // The header close button (maybePop through the guard) still closes it:
+    // nothing was typed, so no discard prompt stands in the way.
+    await tester.tap(find.byTooltip('Close'));
+    await steppedPumps();
+    expect(find.byType(EditExpenseSheet), findsNothing);
   }, timeout: const Timeout(Duration(seconds: 40)));
 
   testWidgets('Clear Filters empties the search field and the search', (
