@@ -162,6 +162,25 @@ void main() {
     );
   });
 
+  test('an empty participant name restores under a placeholder', () {
+    // Old backups were never validated for participant names, and group detail
+    // indexes the first letter, so the name must be sanitized, not rejected.
+    final json = _snapshot().toJson();
+    final datasets = json['datasets'] as Map<String, dynamic>;
+    final groups = datasets[StorageService.splitGroupBoxName] as List<dynamic>;
+    final group = groups.first as Map<String, dynamic>;
+    final value = group['value'] as Map<String, dynamic>;
+    final participants = value['participants'] as List<dynamic>;
+    (participants.first as Map<String, dynamic>)['name'] = '   ';
+
+    final restored = BackupSnapshot.fromJson(json);
+
+    expect(
+      restored.splitGroups['group-1']!.participants.single.name,
+      'Unknown',
+    );
+  });
+
   test('accepts notifications in the shape the app stores them', () {
     final json = _snapshot().toJson();
     final preferences = json['preferences'] as Map<String, dynamic>;
@@ -237,6 +256,40 @@ void main() {
       expect(storage.expenseBox.get('same-id')!.title, 'Keep local');
     },
   );
+
+  test('preview exposes preference values and dedupes the monthly aliases', () {
+    final json = _snapshot().toJson();
+    final preferences = json['preferences'] as Map<String, dynamic>;
+    preferences['monthlyBudget'] = 500.0;
+    preferences['monthlyIncome'] = 400.0;
+    final snapshot = BackupSnapshot.fromJson(json);
+
+    final preview = service.preview(snapshot);
+
+    expect(preview.preferenceValues['monthlyBudget'], 500.0);
+    expect(preview.preferenceValues.containsKey('monthlyIncome'), isFalse);
+    expect(preview.preferenceKeys, isNot(contains('monthlyIncome')));
+    expect(preview.preferences, preview.preferenceValues.length);
+  });
+
+  test('records-only restore leaves settings untouched', () async {
+    await prefs.setString('currency', '€');
+
+    final result = await service.restore(_snapshot(), restorePreferences: false);
+
+    expect(result.preferences, 0);
+    expect(result.totalInserted, greaterThan(0));
+    expect(prefs.getString('currency'), '€');
+  });
+
+  test('full restore reports how many settings it wrote', () async {
+    final snapshot = _snapshot();
+
+    final result = await service.restore(snapshot);
+
+    expect(result.preferences, snapshot.preferences.length);
+    expect(prefs.getString('currency'), r'$');
+  });
 }
 
 Expense _expense(String id, String title) => Expense(

@@ -71,6 +71,28 @@ void main() {
     ]);
   });
 
+  test('settling then unsettling keeps the amount and friend', () async {
+    final storage = _FakeLendingStorage([_lending('one', amount: 275.5)]);
+    final container = ProviderContainer(
+      overrides: [storageServiceProvider.overrideWithValue(storage)],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(lendingProvider.notifier);
+
+    await notifier.settle('one');
+    expect(container.read(lendingProvider).single.isSettled, isTrue);
+
+    await notifier.updateLending(
+      container.read(lendingProvider).single.copyWith(isSettled: false),
+    );
+
+    final entry = container.read(lendingProvider).single;
+    expect(entry.isSettled, isFalse);
+    expect(entry.amount, 275.5);
+    expect(entry.friendName, 'Asha');
+    expect(storage.lendings.single.isSettled, isFalse);
+  });
+
   test('settles all active entries for one friend only', () async {
     final storage = _FakeLendingStorage([
       _lending('asha-one'),

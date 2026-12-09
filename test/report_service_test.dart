@@ -212,4 +212,27 @@ void main() {
 
     expect(ReportService.csvText(report), contains("'=HYPERLINK"));
   });
+
+  test('a custom category named Uncategorized sums with the real bucket', () {
+    // The regression: the real uncategorized bucket overwrote the custom
+    // category's total instead of adding to it.
+    final catalog = ExpenseCategoryCatalog([
+      CustomCategory(
+        id: 'fake',
+        name: 'Uncategorized',
+        iconCodePoint: 0xe3b0,
+        colorValue: 0xFF9AB8EE,
+      ),
+    ]);
+    final report = ReportService.buildReport(
+      [
+        expense('custom', DateTime(2026, 3, 10), 20, customCategoryId: 'fake'),
+        expense('real', DateTime(2026, 3, 10), 30, uncategorized: true),
+      ],
+      ReportConfiguration(range: range, includeUncategorized: true),
+      catalog: catalog,
+    );
+
+    expect(report.categoryTotals, {'Uncategorized': 50});
+  });
 }
