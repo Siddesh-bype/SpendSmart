@@ -7,6 +7,7 @@ import '../models/expense.dart';
 import '../providers/daily_goal_provider.dart';
 import '../providers/expense_category_provider.dart';
 import '../providers/expense_provider.dart';
+import '../utils/date_extension.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
@@ -38,55 +39,15 @@ class DayDetailSheet extends ConsumerStatefulWidget {
 
 class _DayDetailSheetState extends ConsumerState<DayDetailSheet> {
   Future<void> _editGoal(double? current) async {
-    final controller = TextEditingController(
-      text: current == null ? '' : current.toStringAsFixed(0),
-    );
-    final formKey = GlobalKey<FormState>();
-
     final saved = await showDialog<double?>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Goal for ${DateFormat('d MMM').format(widget.day)}'),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: controller,
-            autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Daily limit',
-              prefixText: '${widget.currency} ',
-            ),
-            validator: (value) => parsePositiveAmount(value ?? '') == null
-                ? 'Enter an amount above zero'
-                : null,
-          ),
-        ),
-        actions: [
-          if (current != null)
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, 0.0),
-              child: const Text('Remove'),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (!(formKey.currentState?.validate() ?? false)) return;
-              Navigator.pop(
-                dialogContext,
-                parsePositiveAmount(controller.text),
-              );
-            },
-            child: const Text('Save'),
-          ),
-        ],
+      builder: (_) => _GoalDialog(
+        day: widget.day,
+        currency: widget.currency,
+        current: current,
       ),
     );
 
-    controller.dispose();
     if (saved == null || !mounted) return;
     await ref.read(dailyGoalProvider.notifier).setGoal(widget.day, saved);
   }
@@ -113,7 +74,7 @@ class _DayDetailSheetState extends ConsumerState<DayDetailSheet> {
     for (final snapshot in widget.expenses) {
       final live = byId[snapshot.id];
       if (live != null) {
-        if (DateUtils.isSameDay(live.date, widget.day)) dayExpenses.add(live);
+        if (isSameDay(live.date, widget.day)) dayExpenses.add(live);
       } else if (allExpenses.isEmpty) {
         dayExpenses.add(snapshot);
       }
@@ -261,6 +222,85 @@ class _DayDetailSheetState extends ConsumerState<DayDetailSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Goal-edit dialog content. Owns its controller so disposal happens with
+/// the widget State, after the exit animation has finished rebuilding it.
+class _GoalDialog extends StatefulWidget {
+  const _GoalDialog({
+    required this.day,
+    required this.currency,
+    required this.current,
+  });
+
+  final DateTime day;
+  final String currency;
+  final double? current;
+
+  @override
+  State<_GoalDialog> createState() => _GoalDialogState();
+}
+
+class _GoalDialogState extends State<_GoalDialog> {
+  late final TextEditingController _controller;
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.current == null ? '' : widget.current!.toStringAsFixed(0),
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Goal for ${DateFormat('d MMM').format(widget.day)}'),
+      content: Form(
+        key: _formKey,
+        child: TextFormField(
+          controller: _controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Daily limit',
+            prefixText: '${widget.currency} ',
+          ),
+          validator: (value) => parsePositiveAmount(value ?? '') == null
+              ? 'Enter an amount above zero'
+              : null,
+        ),
+      ),
+      actions: [
+        if (widget.current != null)
+          TextButton(
+            onPressed: () => Navigator.pop(context, 0.0),
+            child: const Text('Remove'),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () {
+            if (!(_formKey.currentState?.validate() ?? false)) return;
+            Navigator.pop(
+              context,
+              parsePositiveAmount(_controller.text),
+            );
+          },
+          child: const Text('Save'),
+        ),
+      ],
     );
   }
 }

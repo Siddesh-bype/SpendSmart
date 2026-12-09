@@ -38,6 +38,14 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   ) async {
     if (_saving) return false;
     setState(() => _saving = true);
+    return _runWrite(action, success, failure);
+  }
+
+  Future<bool> _runWrite(
+    Future<void> Function() action,
+    String success,
+    String failure,
+  ) async {
     try {
       await action();
       if (mounted) {
@@ -143,9 +151,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                     margin: const EdgeInsets.symmetric(horizontal: 4),
                     child: Material(
                       color: color.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: AppRadius.mdAll,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: AppRadius.mdAll,
                         onTap: isMe || _saving
                             ? null
                             : () {
@@ -161,7 +169,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                         child: Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: AppRadius.mdAll,
                             border: Border.all(
                               color: isMe
                                   ? scheme.primary
@@ -192,7 +200,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                               // split what is left instead of overflowing.
                               Flexible(
                                 child: Text(
-                                  p.name,
+                                  participantDisplayName(p.name),
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w600,
                                     fontSize: AppType.caption,
@@ -277,7 +285,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
                 color: scheme.primary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppRadius.mdAll,
                 border: Border.all(
                   color: scheme.primary.withValues(alpha: 0.2),
                 ),
@@ -382,6 +390,14 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                   final paidByColor = paidBy == null
                       ? scheme.primary
                       : Color(paidBy.avatarColorValue);
+                  final paidByTint = Color.alphaBlend(
+                    paidByColor.withValues(alpha: 0.2),
+                    scheme.surface,
+                  );
+                  final paidByFg = scheme.readableOnSurface(
+                    paidByColor,
+                    on: paidByTint,
+                  );
 
                   return Dismissible(
                     key: Key(expense.id),
@@ -473,7 +489,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                                 child: Text(
                                   _initialFor(paidByName),
                                   style: TextStyle(
-                                    color: paidByColor,
+                                    color: paidByFg,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -642,19 +658,23 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
     Map<String, double> balances,
     String currency,
   ) {
-    final namedBalances = <String, double>{};
-    for (final p in view.participants) {
-      namedBalances[p.name] = balances[p.id] ?? 0.0;
-    }
+    final byId = {for (final p in view.participants) p.id: p};
+    final idBalances = <String, double>{
+      for (final p in view.participants) p.id: balances[p.id] ?? 0.0,
+    };
 
     final transfers = FinancialCalculationEngine.optimizeGroupSettlements(
-      namedBalances,
+      idBalances,
     );
     if (transfers.isEmpty) return 'All settled up!';
 
+    String nameFor(String id) => participantDisplayName(byId[id]?.name);
     final money = NumberFormat('#,##0.##');
     final hints = transfers
-        .map((t) => '${t.from} pays ${t.to} $currency${money.format(t.amount)}')
+        .map(
+          (t) =>
+              '${nameFor(t.from)} pays ${nameFor(t.to)} $currency${money.format(t.amount)}',
+        )
         .toList();
     return hints.join('  •  ');
   }
@@ -692,26 +712,37 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   }
 
   Future<void> _settleAll(List<GroupExpense> expenses) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Settle All Expenses?'),
-        content: Text('Mark all ${expenses.length} expenses as settled?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Settle All'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    if (_saving) return;
+    setState(() => _saving = true);
+    bool? confirmed;
+    try {
+      confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Settle All Expenses?'),
+          content: Text('Mark all ${expenses.length} expenses as settled?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Settle All'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (mounted) setState(() => _saving = false);
+      return;
+    }
+    if (confirmed != true || !mounted) {
+      if (mounted) setState(() => _saving = false);
+      return;
+    }
     final notifier = ref.read(groupExpenseProvider.notifier);
-    await _write(
+    await _runWrite(
       () async {
         for (final expense in expenses) {
           await notifier.settleExpense(expense.id);

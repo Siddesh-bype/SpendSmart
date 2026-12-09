@@ -13,6 +13,7 @@ import '../providers/merchant_memory_provider.dart';
 import '../providers/custom_category_provider.dart';
 import 'category_manager_screen.dart';
 import '../services/category_classifier.dart';
+import '../utils/date_extension.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
@@ -126,7 +127,10 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     if (_selectedCategory != null) return;
     final suggestion = _suggestionFor(rawTitle);
     if (suggestion == null) return;
-    setState(() => _selectedCategory = suggestion);
+    setState(() {
+      _selectedCategory = suggestion;
+      _categoryError = null;
+    });
   }
 
   /// Merchant-memory → merchant history → classifier suggestion chain.
@@ -237,6 +241,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                   onTap: () => setState(() {
                     _selectedCategory = category;
                     _selectedCustomCategoryId = null;
+                    _categoryError = null;
                   }),
                 ),
               for (final category in customs)
@@ -249,6 +254,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                   onTap: () => setState(() {
                     _selectedCategory = Category.other;
                     _selectedCustomCategoryId = category.id;
+                    _categoryError = null;
                   }),
                 ),
             ],
@@ -331,10 +337,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         _selectedCustomCategoryId != null) {
       return true;
     }
-    final now = DateTime.now();
-    return _selectedDate.year != now.year ||
-        _selectedDate.month != now.month ||
-        _selectedDate.day != now.day;
+    return !isSameDay(_selectedDate, DateTime.now());
   }
 
   /// Persists the form. Kept out of the button's onPressed so a second tap is
@@ -494,6 +497,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   Future<void> _retrySlip(
     ({String friend, double amount, DateTime date, String title}) slip,
   ) async {
+    if (!mounted) return;
     if (_saving) return;
     setState(() => _saving = true);
     try {
@@ -690,40 +694,43 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                    onTap: () => setState(() {
                      _selectedCategory = suggestion;
                      _selectedCustomCategoryId = null;
+                     _categoryError = null;
                    }),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.sm,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: AppRadius.mdAll,
-                      border: Border.all(color: scheme.border),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          suggestion.icon,
-                          size: 18,
-                          color: scheme.categoryColors[suggestion.index],
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            'Use ${suggestion.displayName} instead?',
-                            style: TextStyle(
-                              fontSize: AppType.body,
-                              fontWeight: FontWeight.w600,
-                              color: scheme.primary,
+                  child: AppTapTarget(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                        vertical: AppSpacing.sm,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: AppRadius.mdAll,
+                        border: Border.all(color: scheme.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            suggestion.icon,
+                            size: 18,
+                            color: scheme.categoryColors[suggestion.index],
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: Text(
+                              'Use ${suggestion.displayName} instead?',
+                              style: TextStyle(
+                                fontSize: AppType.body,
+                                fontWeight: FontWeight.w600,
+                                color: scheme.primary,
+                              ),
                             ),
                           ),
-                        ),
-                        Icon(
-                          Icons.north_east_rounded,
-                          size: 16,
-                          color: scheme.muted,
-                        ),
-                      ],
+                          Icon(
+                            Icons.north_east_rounded,
+                            size: 16,
+                            color: scheme.muted,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1006,6 +1013,10 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     );
     // Back on this screen with typed input asks first; saving pops directly
     // with Navigator.pop, which does not consult PopScope.
-    return UnsavedChangesGuard(hasChanges: _hasInput, child: scaffold);
+    return UnsavedChangesGuard(
+      hasChanges: _hasInput,
+      isBusy: () => _saving,
+      child: scaffold,
+    );
   }
 }

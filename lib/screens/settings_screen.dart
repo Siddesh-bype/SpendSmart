@@ -23,6 +23,7 @@ import '../services/pdf_export_service.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
+import '../widgets/unsaved_changes.dart';
 import 'pdf_import_screen.dart';
 import 'insights_screen.dart';
 import 'lending_screen.dart';
@@ -569,7 +570,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           backgroundColor: SchemeTheme.of(context).error,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AppRadius.mdAll,
           ),
         ),
       );
@@ -652,7 +653,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         backgroundColor: SchemeTheme.of(context).success,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
       ),
     );
   }
@@ -774,61 +775,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     required Widget Function(BuildContext sheetContext) content,
     String buttonLabel = 'Done',
     Future<bool> Function()? onConfirm,
+    bool Function()? hasChanges,
   }) async {
+    final guardChanges = hasChanges;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) {
-        final scheme = SchemeTheme.of(sheetContext);
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
-            left: AppSpacing.xl,
-            right: AppSpacing.xl,
-            top: AppSpacing.xl,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: Theme.of(
-                  sheetContext,
-                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              content(sheetContext),
-              const SizedBox(height: AppSpacing.md),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    backgroundColor: scheme.ctaFill,
-                    foregroundColor: scheme.ctaText,
-                  ),
-                  onPressed: onConfirm == null
-                      ? () => Navigator.pop(sheetContext)
-                      : () async {
-                          final shouldPop = await onConfirm();
-                          if (shouldPop && sheetContext.mounted) {
-                            Navigator.pop(sheetContext);
-                          }
-                        },
-                  child: Text(
-                    buttonLabel,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-            ],
-          ),
-        );
-      },
+      isDismissible: guardChanges == null,
+      enableDrag: guardChanges == null,
+      builder: (sheetContext) => _SettingsEditSheet(
+        title: title,
+        content: content,
+        buttonLabel: buttonLabel,
+        onConfirm: onConfirm,
+        hasChanges: guardChanges,
+      ),
     );
   }
 
@@ -865,13 +826,21 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     double current,
   ) async {
     final amountField = GlobalKey<_BudgetAmountFieldState>();
+    final initialText = current > 0 ? current.toStringAsFixed(0) : '';
     _showEditSheet(
       context,
       title: 'Monthly Budget',
       buttonLabel: 'Save',
+      hasChanges: () {
+        final raw = (amountField.currentState?.text ?? initialText).trim();
+        if (raw == initialText) return false;
+        if (current <= 0) return raw.isNotEmpty;
+        final parsed = parsePositiveAmount(raw);
+        return parsed == null || parsed != current;
+      },
       content: (sheetContext) => _BudgetAmountField(
         key: amountField,
-        initialText: current > 0 ? current.toStringAsFixed(0) : '',
+        initialText: initialText,
         currency: ref.read(appSettingsProvider).currency,
         showRemove: current > 0,
         onRemove: () async {
@@ -998,7 +967,7 @@ class _AppInfoCardState extends State<_AppInfoCard> {
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
         color: SchemeTheme.of(context).surface,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: AppRadius.lgAll,
         border: Border.all(color: SchemeTheme.of(context).border),
       ),
       child: Column(
@@ -1128,6 +1097,126 @@ class _BudgetAmountFieldState extends State<_BudgetAmountField> {
             ),
           ),
       ],
+    );
+  }
+}
+
+class _SettingsEditSheet extends StatefulWidget {
+  const _SettingsEditSheet({
+    required this.title,
+    required this.content,
+    required this.buttonLabel,
+    required this.onConfirm,
+    required this.hasChanges,
+  });
+
+  final String title;
+  final Widget Function(BuildContext sheetContext) content;
+  final String buttonLabel;
+  final Future<bool> Function()? onConfirm;
+  final bool Function()? hasChanges;
+
+  @override
+  State<_SettingsEditSheet> createState() => _SettingsEditSheetState();
+}
+
+class _SettingsEditSheetState extends State<_SettingsEditSheet> {
+  bool _saving = false;
+
+  Future<void> _handleConfirm() async {
+    if (_saving) return;
+    final onConfirm = widget.onConfirm;
+    if (onConfirm == null) {
+      Navigator.pop(context);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final shouldPop = await onConfirm();
+      if (shouldPop && mounted) {
+        Navigator.pop(context);
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = SchemeTheme.of(context);
+    final sheet = Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+        left: AppSpacing.xl,
+        right: AppSpacing.xl,
+        top: AppSpacing.xl,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.title,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ),
+              if (widget.hasChanges != null)
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Close',
+                  color: scheme.muted,
+                  onPressed: _saving
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          widget.content(context),
+          const SizedBox(height: AppSpacing.md),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                backgroundColor: scheme.ctaFill,
+                foregroundColor: scheme.ctaText,
+              ),
+              onPressed: _saving ? null : _handleConfirm,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_saving) ...[
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                  ],
+                  Text(
+                    widget.buttonLabel,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+      ),
+    );
+    final hasChanges = widget.hasChanges;
+    if (hasChanges == null) return sheet;
+    return UnsavedChangesGuard(
+      hasChanges: hasChanges,
+      isBusy: () => _saving,
+      child: sheet,
     );
   }
 }

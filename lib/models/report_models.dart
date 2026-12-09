@@ -124,9 +124,11 @@ class ReportData {
   Map<String, double> get categoryTotals {
     final grouped = <ExpenseCategoryKey, double>{};
     var uncategorized = 0.0;
+    var uncategorizedCount = 0;
     for (final expense in expenses) {
       if (expense.isUncategorized) {
         uncategorized += expense.amount;
+        uncategorizedCount++;
         continue;
       }
       final key = catalog.keyOf(expense);
@@ -146,7 +148,7 @@ class ReportData {
       totals[label] = (totals[label] ?? 0) + entry.value;
     }
     // Additive: a custom category may itself be named "Uncategorized".
-    if (uncategorized > 0) {
+    if (uncategorizedCount > 0) {
       totals['Uncategorized'] = (totals['Uncategorized'] ?? 0) + uncategorized;
     }
     return totals;

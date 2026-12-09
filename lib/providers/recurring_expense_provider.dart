@@ -69,16 +69,12 @@ class RecurringExpenseNotifier extends Notifier<List<RecurringExpense>> {
     DateTime today,
   ) {
     final day = dateOnly(today);
-    final start = dateOnly(rule.startDate);
-    if (!start.isBefore(day)) return start;
-    var cursor = start;
-    for (var step = 0; step < _maxSteps; step++) {
-      final next = dateOnly(rule.computeNextDue(cursor));
-      if (!next.isAfter(cursor)) break;
-      cursor = next;
-      if (!cursor.isBefore(day)) return cursor;
+    var last = dateOnly(rule.startDate);
+    for (final occurrence in _occurrences(rule, rule.startDate)) {
+      last = occurrence;
+      if (!occurrence.isBefore(day)) return occurrence;
     }
-    return cursor;
+    return last;
   }
 
   /// Flips the rule and returns whether it is now active.
@@ -113,6 +109,8 @@ class RecurringExpenseNotifier extends Notifier<List<RecurringExpense>> {
   /// Guards against two runs reading the same [RecurringExpense.nextDue]
   /// before either has written it back.
   bool _generating = false;
+  bool _rerunRequested = false;
+  DateTime? _pendingNow;
 
   /// Upper bound on date steps walked for one rule.
   static const _maxSteps = 4000;
@@ -124,7 +122,10 @@ class RecurringExpenseNotifier extends Notifier<List<RecurringExpense>> {
   /// still yields midnight occurrences (which compare correctly against a
   /// date-only today). Stops as soon as a step fails to advance so a
   /// malformed frequency cannot spin forever.
-  Iterable<DateTime> _occurrences(RecurringExpense r, DateTime from) sync* {
+  static Iterable<DateTime> _occurrences(
+    RecurringExpense r,
+    DateTime from,
+  ) sync* {
     var cursor = dateOnly(from);
     for (var step = 0; step < _maxSteps; step++) {
       yield cursor;
@@ -153,54 +154,67 @@ class RecurringExpenseNotifier extends Notifier<List<RecurringExpense>> {
     ExpenseNotifier expenseNotifier, {
     DateTime? now,
   }) async {
-    if (_generating) return;
+    if (_generating) {
+      _rerunRequested = true;
+      if (now != null) _pendingNow = now;
+      return;
+    }
     _generating = true;
     try {
-      final today = dateOnly(now ?? DateTime.now());
-      final due = <Expense>[];
-      final advanced = <RecurringExpense, DateTime>{};
+      var runNow = now;
+      do {
+        _rerunRequested = false;
+        final passNow = runNow;
+        _pendingNow = null;
+        final today = dateOnly(passNow ?? DateTime.now());
+        final due = <Expense>[];
+        final advanced = <RecurringExpense, DateTime>{};
 
-      for (final r in _box.values) {
-        if (!r.isActive) continue;
-        final occurrences = _occurrences(r, r.nextDue)
-            .takeWhile((d) => !d.isAfter(today))
-            .take(_maxOccurrencesPerRun)
-            .toList();
-        if (occurrences.isEmpty) continue;
+        for (final r in _box.values) {
+          if (!r.isActive) continue;
+          final occurrences = _occurrences(r, r.nextDue)
+              .takeWhile((d) => !d.isAfter(today))
+              .take(_maxOccurrencesPerRun)
+              .toList();
+          if (occurrences.isEmpty) continue;
 
-        for (final date in occurrences) {
-          due.add(
-            Expense(
-              id: _occurrenceId(r.id, date),
-              title: r.title,
-              amount: r.amount,
-              category: r.category,
-              date: date,
-              note: 'Auto-generated recurring (${r.frequency})',
-              isManual: false,
-              isUncategorized: false,
-              source: 'recurring',
-            ),
-          );
+          for (final date in occurrences) {
+            due.add(
+              Expense(
+                id: _occurrenceId(r.id, date),
+                title: r.title,
+                amount: r.amount,
+                category: r.category,
+                date: date,
+                note: 'Auto-generated recurring (${r.frequency})',
+                isManual: false,
+                isUncategorized: false,
+                source: 'recurring',
+              ),
+            );
+          }
+
+          // A frequency that fails to advance must not move the cursor, or the
+          // occurrence would be regenerated (and dropped as a duplicate) forever.
+          final next = r.computeNextDue(occurrences.last);
+          if (next.isAfter(occurrences.last)) advanced[r] = dateOnly(next);
         }
 
-        // A frequency that fails to advance must not move the cursor, or the
-        // occurrence would be regenerated (and dropped as a duplicate) forever.
-        final next = r.computeNextDue(occurrences.last);
-        if (next.isAfter(occurrences.last)) advanced[r] = dateOnly(next);
-      }
-
-      // Expenses must land before nextDue advances: occurrence ids are
-      // deterministic, so an app kill after the expense write but before the
-      // cursor save regenerates the same ids next launch and dedup drops them.
-      // The reverse order would silently skip the occurrences forever.
-      if (due.isNotEmpty) await expenseNotifier.addMissingById(due);
-      for (final entry in advanced.entries) {
-        entry.key.nextDue = entry.value;
-        await entry.key.save();
-      }
-      _refresh();
+        // Expenses must land before nextDue advances: occurrence ids are
+        // deterministic, so an app kill after the expense write but before the
+        // cursor save regenerates the same ids next launch and dedup drops them.
+        // The reverse order would silently skip the occurrences forever.
+        if (due.isNotEmpty) await expenseNotifier.addMissingById(due);
+        for (final entry in advanced.entries) {
+          entry.key.nextDue = entry.value;
+          await entry.key.save();
+        }
+        _refresh();
+        runNow = _pendingNow ?? now;
+      } while (_rerunRequested);
     } finally {
+      _rerunRequested = false;
+      _pendingNow = null;
       _generating = false;
     }
   }

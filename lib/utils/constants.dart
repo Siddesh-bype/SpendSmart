@@ -105,8 +105,12 @@ class Scheme {
 
   /// Legible ink tone for glyphs drawn on top of a user-picked avatar
   /// color: light ink on dark fills, dark ink on light fills.
-  static Color onAvatar(Color c) =>
-      c.computeLuminance() > 0.45 ? lightInk : darkInk;
+  static Color onAvatar(Color c) {
+    final opaque = c.withValues(alpha: 1.0);
+    return _contrast(lightInk, opaque) >= _contrast(darkInk, opaque)
+        ? lightInk
+        : darkInk;
+  }
 
   static double _contrast(Color a, Color b) {
     final la = a.computeLuminance();
@@ -124,17 +128,25 @@ class Scheme {
     double minContrast = 4.5,
   }) {
     final opaque = color.withValues(alpha: 1.0);
-    if (_contrast(opaque, bg) >= minContrast) {
-      return color.a == 1.0 ? color : opaque.withValues(alpha: color.a);
+    final composited = Color.alphaBlend(
+      opaque.withValues(alpha: color.a),
+      bg,
+    );
+    if (_contrast(composited, bg) >= minContrast) {
+      return color;
     }
-    final hsl = HSLColor.fromColor(opaque);
+    final hsl = HSLColor.fromColor(composited);
     final bgIsLight = bg.computeLuminance() > 0.179;
     final step = bgIsLight ? -0.02 : 0.02;
     var lightness = hsl.lightness;
     for (var i = 0; i < 50; i++) {
       lightness = (lightness + step).clamp(0.0, 1.0);
       final candidate = hsl.withLightness(lightness).toColor();
-      if (_contrast(candidate, bg) >= minContrast) {
+      final blended = Color.alphaBlend(
+        candidate.withValues(alpha: color.a),
+        bg,
+      );
+      if (_contrast(blended, bg) >= minContrast) {
         return color.a == 1.0 ? candidate : candidate.withValues(alpha: color.a);
       }
       if (lightness == 0.0 || lightness == 1.0) break;

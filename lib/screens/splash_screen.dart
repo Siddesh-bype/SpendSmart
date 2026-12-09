@@ -27,10 +27,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
-    _anim = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 900),
-    );
+    _anim = AnimationController(vsync: this);
     _scale = Tween<double>(
       begin: 0.92,
       end: 1.0,
@@ -55,6 +52,10 @@ class _SplashScreenState extends State<SplashScreen>
     if (_motionPreferenceResolved && _reduceMotion == reduceMotion) return;
     _reduceMotion = reduceMotion;
     _motionPreferenceResolved = true;
+    _anim.duration = AppMotion.duration(
+      context,
+      const Duration(milliseconds: 900),
+    );
     if (reduceMotion) {
       _anim.value = 1;
     } else if (!_anim.isAnimating && _anim.value == 0) {
@@ -105,7 +106,6 @@ class _SplashScreenState extends State<SplashScreen>
   Future<void> _retry() async {
     if (_retrying) return;
     setState(() {
-      _failed = false;
       _retrying = true;
     });
     await _navigate();

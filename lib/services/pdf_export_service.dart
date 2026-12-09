@@ -72,9 +72,14 @@ class PdfExportService {
     // Uncategorized expenses have no catalog key, so they never enter
     // `grouped`; keep their sum apart and emit it as a dedicated row below.
     final grouped = catalog.sumByCategory(sorted);
-    final uncategorized = sorted
-        .where((expense) => expense.isUncategorized)
-        .fold(0.0, (sum, expense) => sum + expense.amount);
+    final uncategorizedExpenses = sorted.where(
+      (expense) => expense.isUncategorized,
+    );
+    final uncategorizedCount = uncategorizedExpenses.length;
+    final uncategorized = uncategorizedExpenses.fold(
+      0.0,
+      (sum, expense) => sum + expense.amount,
+    );
     final labelCounts = <String, int>{};
     for (final key in grouped.keys) {
       final label = catalog.resolveKey(key)!.label;
@@ -88,7 +93,7 @@ class PdfExportService {
           : resolved.label;
       catSums[label] = (catSums[label] ?? 0) + entry.value;
     }
-    if (uncategorized > 0) {
+    if (uncategorizedCount > 0) {
       // Additive: a custom category may itself be named "Uncategorized".
       catSums['Uncategorized'] =
           (catSums['Uncategorized'] ?? 0) + uncategorized;

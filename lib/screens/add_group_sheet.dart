@@ -6,6 +6,7 @@ import '../models/split_group.dart';
 import '../providers/group_provider.dart';
 import '../providers/group_expense_provider.dart';
 import '../utils/constants.dart';
+import '../utils/participant_display.dart';
 import '../utils/theme.dart';
 import '../utils/design.dart';
 import '../widgets/unsaved_changes.dart';
@@ -198,14 +199,19 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
     final existing = widget.existingGroup;
     if (existing == null) {
       return _nameCtrl.text.trim().isNotEmpty ||
-          _participants.any((p) => p.nameCtrl.text.trim().isNotEmpty);
+          _participants.any(
+            (p) =>
+                p.nameCtrl.text.trim().isNotEmpty ||
+                p.colorIndex != p.initialColorIndex,
+          );
     }
     if (_nameCtrl.text.trim() != existing.name) return true;
     if (_participants.length != existing.participants.length) return true;
     for (final entry in _participants) {
       final index = existing.participants.indexWhere((p) => p.id == entry.id);
       if (index == -1) return true;
-      if (entry.nameCtrl.text.trim() != existing.participants[index].name) {
+      if (entry.nameCtrl.text.trim() != existing.participants[index].name ||
+          entry.colorIndex != entry.initialColorIndex) {
         return true;
       }
     }
@@ -317,9 +323,7 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
                             radius: 16,
                             backgroundColor: groupAvatarColors[p.colorIndex],
                             child: Text(
-                              p.nameCtrl.text.isEmpty
-                                  ? '?'
-                                  : p.nameCtrl.text[0].toUpperCase(),
+                              participantInitial(p.nameCtrl.text),
                               style: TextStyle(
                                 color: Scheme.onAvatar(
                                   groupAvatarColors[p.colorIndex],
@@ -402,11 +406,12 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
 class _ParticipantEntry {
   final String id;
   final TextEditingController nameCtrl;
+  final int initialColorIndex;
   int colorIndex;
 
   _ParticipantEntry({
     required this.id,
     required this.nameCtrl,
     required this.colorIndex,
-  });
+  }) : initialColorIndex = colorIndex;
 }

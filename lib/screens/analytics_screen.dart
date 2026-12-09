@@ -207,7 +207,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
 
     // 6-month bar data — keep list so index maps to DateTime for tap
     final sixMonths = List.generate(6, (i) {
-      final bucket = currentPeriod.shifted(i - 5);
+      final bucket = period.shifted(i - 5);
       final total = expenses
           .where((e) => bucket.contains(e.date))
           .fold(0.0, (a, b) => a + b.amount);

@@ -137,6 +137,14 @@ class _SettleUpSheetState extends ConsumerState<SettleUpSheet> {
     final currency = ref.watch(appSettingsProvider).currency;
     final paidByName = _participantName(expense.paidBy);
 
+    final shareIds = {for (final s in expense.shares) s.participantId};
+    final displayShares = [
+      ...expense.shares,
+      for (final p in widget.group.participants)
+        if (!shareIds.contains(p.id))
+          ParticipantShare(participantId: p.id, amount: 0),
+    ];
+
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -206,10 +214,10 @@ class _SettleUpSheetState extends ConsumerState<SettleUpSheet> {
                     fontSize: AppType.label,
                   ),
                 ),
-                if (expense.shares.isNotEmpty) ...[
+                if (displayShares.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Divider(color: scheme.primary.withValues(alpha: 0.2)),
-                  for (final share in expense.shares)
+                  for (final share in displayShares)
                     _shareRow(
                       share,
                       expense,
@@ -239,7 +247,7 @@ class _SettleUpSheetState extends ConsumerState<SettleUpSheet> {
                   backgroundColor: scheme.ctaFill,
                   foregroundColor: scheme.ctaText,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppRadius.mdAll,
                   ),
                 ),
                 child: Text(
@@ -261,7 +269,7 @@ class _SettleUpSheetState extends ConsumerState<SettleUpSheet> {
                   foregroundColor: scheme.error,
                   side: BorderSide(color: scheme.error),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppRadius.mdAll,
                   ),
                 ),
                 child: const Text(

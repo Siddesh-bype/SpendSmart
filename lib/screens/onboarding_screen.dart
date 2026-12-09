@@ -18,6 +18,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   final PageController _controller = PageController();
   int _page = 0;
   bool _finishing = false;
+  bool _animStarted = false;
 
   late final AnimationController _pageAnimCtrl;
   late final Animation<double> _fadeAnim;
@@ -50,16 +51,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   @override
   void initState() {
     super.initState();
-    _pageAnimCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 500),
-    );
+    _pageAnimCtrl = AnimationController(vsync: this);
     _fadeAnim = CurvedAnimation(parent: _pageAnimCtrl, curve: Curves.easeOut);
     _slideAnim = Tween<Offset>(begin: const Offset(0, 0.12), end: Offset.zero)
         .animate(
           CurvedAnimation(parent: _pageAnimCtrl, curve: Curves.easeOutCubic),
         );
-    _pageAnimCtrl.forward();
   }
 
   @override
@@ -69,6 +66,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
       context,
       const Duration(milliseconds: 500),
     );
+    if (!_animStarted) {
+      _animStarted = true;
+      _pageAnimCtrl.forward();
+    }
   }
 
   @override
@@ -225,8 +226,6 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     minimumSize: const Size.fromHeight(52),
                     backgroundColor: scheme.ctaFill,
                     foregroundColor: scheme.ctaText,
-                    disabledBackgroundColor: scheme.tint,
-                    disabledForegroundColor: scheme.muted,
                     shape: RoundedRectangleBorder(
                       borderRadius: AppRadius.mdAll,
                     ),

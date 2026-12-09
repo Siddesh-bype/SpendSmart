@@ -33,6 +33,54 @@ String? validateCategoryName(
   return null;
 }
 
+/// Returns the user-facing error for combining [source] into [destination],
+/// or null when the merge is valid.
+String? validateCategoryMerge(
+  CustomCategory source,
+  CustomCategory destination,
+  List<CustomCategory> categories,
+) {
+  if (source.id == destination.id) {
+    return 'Choose two different categories.';
+  }
+  final byId = {for (final c in categories) c.id: c};
+  final liveSource = byId[source.id];
+  if (source.archived ||
+      source.mergedIntoId != null ||
+      liveSource == null ||
+      liveSource.archived ||
+      liveSource.mergedIntoId != null) {
+    return 'Only active categories can be combined.';
+  }
+  final liveDestination = byId[destination.id];
+  if (destination.archived ||
+      liveDestination == null ||
+      liveDestination.archived) {
+    return 'Only active categories can be combined.';
+  }
+  if (_wouldCreateMergeLoop(source.id, destination.id, categories)) {
+    return 'That combination would create a category loop.';
+  }
+  return null;
+}
+
+bool _wouldCreateMergeLoop(
+  String sourceId,
+  String destinationId,
+  List<CustomCategory> categories,
+) {
+  final byId = {for (final value in categories) value.id: value};
+  final visited = <String>{};
+  var current = destinationId;
+  while (visited.add(current)) {
+    if (current == sourceId) return true;
+    final next = byId[current]?.mergedIntoId;
+    if (next == null) return false;
+    current = next;
+  }
+  return true;
+}
+
 class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
   @override
   List<CustomCategory> build() =>
@@ -127,15 +175,8 @@ class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
   }
 
   Future<void> merge(CustomCategory source, CustomCategory destination) async {
-    if (source.id == destination.id) {
-      throw ArgumentError('Choose two different categories.');
-    }
-    if (source.archived || destination.archived) {
-      throw ArgumentError('Only active categories can be combined.');
-    }
-    if (_wouldCreateMergeLoop(source.id, destination.id)) {
-      throw ArgumentError('That combination would create a category loop.');
-    }
+    final error = validateCategoryMerge(source, destination, state);
+    if (error != null) throw ArgumentError(error);
     final storage = ref.read(storageServiceProvider);
     final affected = storage.expenseBox.values
         .where((expense) => expense.customCategoryId == source.id)
@@ -192,24 +233,5 @@ class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
       );
     }
     await storage.deleteBudget(sourceBudget);
-  }
-
-  bool _wouldCreateMergeLoop(String sourceId, String destinationId) {
-    final visited = <String>{};
-    var current = destinationId;
-    while (visited.add(current)) {
-      if (current == sourceId) return true;
-      CustomCategory? category;
-      for (final value in state) {
-        if (value.id == current) {
-          category = value;
-          break;
-        }
-      }
-      final next = category?.mergedIntoId;
-      if (next == null) return false;
-      current = next;
-    }
-    return true;
   }
 }

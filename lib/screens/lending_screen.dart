@@ -10,6 +10,7 @@ import '../providers/lending_provider.dart';
 import '../services/lending_pdf_service.dart';
 import '../utils/design.dart';
 import '../utils/date_extension.dart';
+import '../utils/participant_display.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
 import '../widgets/empty_state.dart';
@@ -43,7 +44,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     setState(() => _exporting = true);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Generating PDFâ€¦'),
+        content: Text('Generating PDF…'),
         duration: Duration(seconds: 3),
       ),
     );
@@ -176,7 +177,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
               ),
             ),
           ),
-          _summary(outstandingByFriend, currency, scheme),
+          if (visible.isEmpty) _summary(outstandingByFriend, currency, scheme),
           Expanded(
             child: visible.isEmpty
                 ? _emptyState(
@@ -186,21 +187,22 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                   )
                 : ListView(
                     padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
                       0,
-                      AppSpacing.lg,
+                      0,
+                      0,
                       AppSpacing.xxl,
                     ),
-                    children: byFriend.entries
-                        .map(
-                          (entry) => _friendCard(
-                            entry.key,
-                            entry.value,
-                            currency,
-                            scheme,
-                          ),
-                        )
-                        .toList(),
+                    children: [
+                      _summary(outstandingByFriend, currency, scheme),
+                      ...byFriend.entries.map(
+                        (entry) => _friendCard(
+                          entry.key,
+                          entry.value,
+                          currency,
+                          scheme,
+                        ),
+                      ),
+                    ],
                   ),
           ),
         ],
@@ -238,7 +240,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     }
     final query = _searchController.text.trim();
     if (query.isNotEmpty) parts.add('Search: "$query"');
-    return parts.isEmpty ? 'All entries' : parts.join(' Â· ');
+    return parts.isEmpty ? 'All entries' : parts.join(' · ');
   }
 
   Map<String, List<Lending>> _groupByFriend(Iterable<Lending> entries) {
@@ -285,7 +287,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
           // Names the scope: the status filter below does not narrow these
           // figures, only the search box does.
           Text(
-            'Outstanding balances Â· follows search, not the status filter',
+            'Outstanding balances · follows search, not the status filter',
             style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -369,7 +371,12 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
         : scheme.error;
 
     return Card(
-      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.md,
+      ),
       child: ExpansionTile(
         initiallyExpanded: true,
         tilePadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -378,7 +385,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
           radius: 20,
           backgroundColor: balanceColor.withValues(alpha: 0.15),
           child: Text(
-            friendName.isEmpty ? '?' : friendName[0].toUpperCase(),
+            participantInitial(friendName),
             style: TextStyle(fontWeight: FontWeight.bold, color: balanceColor),
           ),
         ),
@@ -393,6 +400,8 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
           children: [
             Text(
               balanceLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: balanceColor,
                 fontWeight: FontWeight.w600,
@@ -407,7 +416,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                       ? null
                       : () => _settleFriend(friendName, activeEntries),
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 40),
+                    minimumSize: const Size(0, 44),
                     padding: EdgeInsets.zero,
                   ),
                   child: Row(
@@ -421,7 +430,13 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                         ),
                         const SizedBox(width: AppSpacing.xs),
                       ],
-                      const Text('Settle all'),
+                      const Flexible(
+                        child: Text(
+                          'Settle all',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -449,6 +464,8 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
         lending.isIGave
             ? 'You gave ${formatMoney(lending.amount, currency: currency)}'
             : 'You owe ${formatMoney(lending.amount, currency: currency)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: entryColor,
           fontWeight: FontWeight.w600,
@@ -457,7 +474,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
       ),
       subtitle: Text(
         '${DateFormat('d MMM y').format(lending.date)}'
-        '${lending.note.isNotEmpty ? ' Â· ${lending.note}' : ''}',
+        '${lending.note.isNotEmpty ? ' · ${lending.note}' : ''}',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: AppType.caption, color: scheme.muted),
@@ -475,7 +492,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
               ),
               child: Text(
-                _settlingIds.contains(lending.id) ? 'Savingâ€¦' : 'Settle',
+                _settlingIds.contains(lending.id) ? 'Saving…' : 'Settle',
                 style: const TextStyle(fontSize: AppType.caption),
               ),
             )
@@ -911,7 +928,7 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            // Date â€” mirrors the expense pickers (calendar icon + formatted
+            // Date — mirrors the expense pickers (calendar icon + formatted
             // day); on edit it starts from the stored entry's day.
             SizedBox(
               width: double.infinity,
@@ -928,7 +945,7 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
                 style: OutlinedButton.styleFrom(
                   side: BorderSide(color: scheme.border),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppRadius.mdAll,
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
@@ -969,11 +986,7 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
                       const SizedBox(width: AppSpacing.sm),
                     ],
                     Text(
-                      _saving
-                          ? 'Savingâ€¦'
-                          : _editing
-                          ? 'Update'
-                          : 'Save',
+                      _editing ? 'Update' : 'Save',
                     ),
                   ],
                 ),

@@ -9,6 +9,7 @@ import '../providers/group_expense_provider.dart';
 import '../providers/app_settings_provider.dart';
 import '../utils/constants.dart';
 import '../utils/date_extension.dart';
+import '../utils/participant_display.dart';
 import '../utils/theme.dart';
 import '../utils/design.dart';
 import '../utils/validation.dart';
@@ -51,7 +52,7 @@ class _AddGroupExpenseSheetState extends ConsumerState<AddGroupExpenseSheet> {
         : widget.group.participants.first.id;
     _initialPaidBy = _paidBy;
     final now = DateTime.now();
-    _date = DateTime(now.year, now.month, now.day);
+    _date = dateOnly(now);
     _initialDate = _date;
     _shareCtrls = {
       for (final p in widget.group.participants) p.id: TextEditingController(),
@@ -209,9 +210,7 @@ class _AddGroupExpenseSheetState extends ConsumerState<AddGroupExpenseSheet> {
     if (picked != null && mounted) {
       // Date-only: group expenses are displayed and reconciled by day, so a
       // carried time-of-day would be noise (and could break the guard diff).
-      setState(
-        () => _date = DateTime(picked.year, picked.month, picked.day),
-      );
+      setState(() => _date = dateOnly(picked));
     }
   }
 
@@ -335,7 +334,10 @@ class _AddGroupExpenseSheetState extends ConsumerState<AddGroupExpenseSheet> {
                 prefixIcon: const Icon(Icons.person_outline),
               ),
               items: widget.group.participants.map((p) {
-                return DropdownMenuItem(value: p.id, child: Text(p.name));
+                return DropdownMenuItem(
+                  value: p.id,
+                  child: Text(participantDisplayName(p.name)),
+                );
               }).toList(),
               onChanged: (v) => setState(() => _paidBy = v!),
             ),
@@ -420,7 +422,7 @@ class _AddGroupExpenseSheetState extends ConsumerState<AddGroupExpenseSheet> {
                       radius: 14,
                       backgroundColor: color,
                       child: Text(
-                        p.name.isEmpty ? '?' : p.name[0].toUpperCase(),
+                        participantInitial(p.name),
                         style: TextStyle(
                           color: Scheme.onAvatar(color),
                           fontWeight: FontWeight.bold,
@@ -431,7 +433,7 @@ class _AddGroupExpenseSheetState extends ConsumerState<AddGroupExpenseSheet> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        p.name,
+                        participantDisplayName(p.name),
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),

@@ -9,6 +9,7 @@ import '../models/budget.dart';
 import '../models/category.dart';
 import '../services/expense_category_resolver.dart';
 import '../widgets/money_text.dart';
+import '../widgets/unsaved_changes.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../utils/constants.dart';
@@ -52,35 +53,37 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
             child: Tooltip(
               message: 'Add Budget',
-              child: Material(
-                color: SchemeTheme.of(context).ctaFill,
-                borderRadius: AppRadius.mdAll,
-                child: InkWell(
+              child: Center(
+                child: Material(
+                  color: SchemeTheme.of(context).ctaFill,
                   borderRadius: AppRadius.mdAll,
-                  onTap: () => _showAddBudget(context, ref),
-                  child: AppTapTarget(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.add_rounded,
-                            size: 18,
-                            color: SchemeTheme.of(context).ctaText,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Text(
-                            'Add',
-                            style: TextStyle(
+                  child: InkWell(
+                    borderRadius: AppRadius.mdAll,
+                    onTap: () => _showAddBudget(context, ref),
+                    child: AppTapTarget(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.add_rounded,
+                              size: 18,
                               color: SchemeTheme.of(context).ctaText,
-                              fontSize: AppType.body,
-                              fontWeight: FontWeight.bold,
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: AppSpacing.xs),
+                            Text(
+                              'Add',
+                              style: TextStyle(
+                                color: SchemeTheme.of(context).ctaText,
+                                fontSize: AppType.body,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -153,34 +156,36 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                       child: InkWell(
                         borderRadius: AppRadius.smAll,
                         onTap: () => setState(() => _showAll = !_showAll),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: AppSpacing.sm,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  _showAll
-                                      ? 'Show fewer categories'
-                                      : 'Set limits for ${rest.length} more categories',
-                                  style: TextStyle(
-                                    color: SchemeTheme.of(context).primary,
-                                    fontSize: AppType.body,
-                                    fontWeight: FontWeight.w600,
+                        child: AppTapTarget(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: AppSpacing.sm,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    _showAll
+                                        ? 'Show fewer categories'
+                                        : 'Set limits for ${rest.length} more categories',
+                                    style: TextStyle(
+                                      color: SchemeTheme.of(context).primary,
+                                      fontSize: AppType.body,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Icon(
-                                _showAll
-                                    ? Icons.expand_less
-                                    : Icons.expand_more,
-                                color: SchemeTheme.of(context).primary,
-                                size: 20,
-                              ),
-                            ],
+                                const SizedBox(width: AppSpacing.xs),
+                                Icon(
+                                  _showAll
+                                      ? Icons.expand_less
+                                      : Icons.expand_more,
+                                  color: SchemeTheme.of(context).primary,
+                                  size: 20,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -554,6 +559,8 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
       builder: (sheetContext) => _BudgetEditorSheet(
         existing: existing,
         catalog: catalog,
@@ -659,16 +666,27 @@ class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
   // Guards the save handler: the button's disabled state alone lags a
   // frame behind the first tap, so a second tap could re-enter.
   late final ValueNotifier<bool> _saving;
+  late final String _initialAmountText;
 
   @override
   void initState() {
     super.initState();
     _catController = ValueNotifier<ExpenseCategoryKey>(widget.initialKey);
-    _amountController = TextEditingController(
-      text: widget.existing?.monthlyLimit.toStringAsFixed(0) ?? '',
-    );
+    _initialAmountText = widget.existing?.monthlyLimit.toStringAsFixed(0) ?? '';
+    _amountController = TextEditingController(text: _initialAmountText);
     _amountError = ValueNotifier<String?>(null);
     _saving = ValueNotifier<bool>(false);
+  }
+
+  bool _hasChanges() {
+    if (_catController.value != widget.initialKey) return true;
+    final current = _amountController.text.trim();
+    final existing = widget.existing;
+    if (existing == null) return current.isNotEmpty;
+    if (current == _initialAmountText) return false;
+    final parsed = parsePositiveAmount(current);
+    if (parsed != null) return parsed != existing.monthlyLimit;
+    return true;
   }
 
   @override
@@ -739,7 +757,7 @@ class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
   @override
   Widget build(BuildContext context) {
     final existing = widget.existing;
-    return Padding(
+    final sheet = Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
         left: AppSpacing.xl,
@@ -750,11 +768,28 @@ class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            existing != null ? 'Edit Budget' : 'Set Budget',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  existing != null ? 'Edit Budget' : 'Set Budget',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                ),
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: _saving,
+                builder: (ctx, isSaving, _) => IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Close',
+                  color: SchemeTheme.of(ctx).muted,
+                  onPressed: isSaving
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: AppSpacing.lg),
           ValueListenableBuilder<ExpenseCategoryKey>(
@@ -821,8 +856,6 @@ class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
                     minimumSize: const Size.fromHeight(48),
                     backgroundColor: SchemeTheme.of(context).ctaFill,
                     foregroundColor: SchemeTheme.of(context).ctaText,
-                    disabledBackgroundColor: SchemeTheme.of(context).tint,
-                    disabledForegroundColor: SchemeTheme.of(context).muted,
                   ),
                   // Both actions mutate the same budget row, so one in-flight
                   // write disables the pair: a Remove tapped mid-save would
@@ -869,6 +902,11 @@ class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
           const SizedBox(height: AppSpacing.lg),
         ],
       ),
+    );
+    return UnsavedChangesGuard(
+      hasChanges: _hasChanges,
+      isBusy: () => _saving.value,
+      child: sheet,
     );
   }
 }

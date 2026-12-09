@@ -98,6 +98,8 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         .toList();
     if (_sortBy == 'date') {
       visible.sort((a, b) => b.date.compareTo(a.date));
+    } else if (_sortBy == 'amount_asc') {
+      visible.sort((a, b) => a.amount.compareTo(b.amount));
     } else {
       visible.sort((a, b) => b.amount.compareTo(a.amount));
     }
@@ -175,43 +177,45 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: Material(
-              color: scheme.ctaFill,
-              borderRadius: AppRadius.mdAll,
-              child: InkWell(
+            child: Center(
+              child: Material(
+                color: scheme.ctaFill,
                 borderRadius: AppRadius.mdAll,
-                onTap: () {
-                  HapticFeedback.mediumImpact();
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const AddExpenseScreen(),
-                    ),
-                  );
-                },
-                child: AppTapTarget(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.add_rounded,
-                          size: 18,
-                          color: scheme.ctaText,
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(
-                          'Expense',
-                          style: TextStyle(
+                child: InkWell(
+                  borderRadius: AppRadius.mdAll,
+                  onTap: () {
+                    HapticFeedback.mediumImpact();
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const AddExpenseScreen(),
+                      ),
+                    );
+                  },
+                  child: AppTapTarget(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.add_rounded,
+                            size: 18,
                             color: scheme.ctaText,
-                            fontSize: AppType.body,
-                            fontWeight: FontWeight.bold,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            'Expense',
+                            style: TextStyle(
+                              color: scheme.ctaText,
+                              fontSize: AppType.body,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -274,11 +278,23 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   ],
                 ),
               ),
+              PopupMenuItem(
+                value: 'amount_asc',
+                child: Row(
+                  children: [
+                    const Expanded(child: Text('Amount (low to high)')),
+                    if (_sortBy == 'amount_asc')
+                      Icon(Icons.check, size: 16, color: scheme.primary),
+                  ],
+                ),
+              ),
             ],
           ),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(112),
+          preferredSize: Size.fromHeight(
+            MediaQuery.textScalerOf(context).scale(112),
+          ),
           child: Column(
             children: [
               Padding(
@@ -426,7 +442,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           ? _buildEmpty()
           // Month grouping keeps blocks in first-encounter order, so an amount
           // sort would only be global if there were no month headers at all.
-          : _sortBy == 'amount'
+          : _sortBy != 'date'
               ? ListView.builder(
                   itemCount: expenses.length,
                   itemBuilder: (_, i) => _tile(expenses[i]),

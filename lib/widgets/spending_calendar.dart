@@ -202,18 +202,23 @@ class SpendingCalendar extends StatelessWidget {
               Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    '${date.day}',
-                    maxLines: 1,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: foreground,
-                      fontWeight: isSelected
-                          ? FontWeight.w700
-                          : FontWeight.w500,
+                  // The cell is a fixed square; both lines share its height
+                  // and scale down together at large text scales.
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '${date.day}',
+                        maxLines: 1,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: foreground,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
                     ),
                   ),
-                  // The cell is a fixed square; let the day number keep its
-                  // size and scale the amount into whatever height is left.
                   if (spent > 0)
                     Flexible(
                       child: FittedBox(

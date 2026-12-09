@@ -330,8 +330,6 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                     minimumSize: const Size.fromHeight(48),
                     backgroundColor: scheme.ctaFill,
                     foregroundColor: scheme.ctaText,
-                    disabledBackgroundColor: scheme.tint,
-                    disabledForegroundColor: scheme.muted,
                     shape: RoundedRectangleBorder(
                       borderRadius: AppRadius.mdAll,
                     ),
@@ -339,12 +337,29 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                   onPressed: (_selected.isEmpty || _importing)
                       ? null
                       : _importSelected,
-                  child: Text(
-                    'Import ${_selected.length} Transaction${_selected.length != 1 ? 's' : ''}',
-                    style: const TextStyle(
-                      fontSize: AppType.headline,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_importing) ...[
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                      ],
+                      Flexible(
+                        child: Text(
+                          'Import ${_selected.length} Transaction${_selected.length != 1 ? 's' : ''}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: AppType.headline,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -577,47 +592,57 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                         padding: const EdgeInsets.only(left: 42),
                         child: Row(
                           children: [
-                            Text(
-                              displayDateFormat.format(e.date),
-                              style: TextStyle(
-                                fontSize: AppType.caption,
-                                color: scheme.muted,
+                            Flexible(
+                              child: Text(
+                                displayDateFormat.format(e.date),
+                                style: TextStyle(
+                                  fontSize: AppType.caption,
+                                  color: scheme.muted,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Semantics(
-                              button: true,
-                              label: 'Change category for ${e.title}',
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(8),
-                                onTap: () => _showCategoryPicker(e),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: catColor.withValues(
-                                      alpha: 0.1,
-                                    ),
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Semantics(
+                                  button: true,
+                                  label: 'Change category for ${e.title}',
+                                  child: InkWell(
                                     borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        resolved.label,
-                                        style: TextStyle(
-                                          fontSize: AppType.micro,
-                                          color: catColor,
+                                    onTap: () => _showCategoryPicker(e),
+                                    child: AppTapTarget(
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: catColor.withValues(
+                                            alpha: 0.1,
+                                          ),
+                                          borderRadius: BorderRadius.circular(8),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              resolved.label,
+                                              style: TextStyle(
+                                                fontSize: AppType.micro,
+                                                color: catColor,
+                                              ),
+                                            ),
+                                            Icon(
+                                              Icons.arrow_drop_down,
+                                              size: 16,
+                                              color: catColor,
+                                            ),
+                                          ],
                                         ),
                                       ),
-                                      Icon(
-                                        Icons.arrow_drop_down,
-                                        size: 16,
-                                        color: catColor,
-                                      ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),

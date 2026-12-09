@@ -13,6 +13,8 @@ import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/money_text.dart';
+import '../widgets/unsaved_changes.dart';
 
 class RecurringExpenseScreen extends ConsumerWidget {
   const RecurringExpenseScreen({super.key});
@@ -43,6 +45,8 @@ class RecurringExpenseScreen extends ConsumerWidget {
                   onTap: () => showModalBottomSheet(
                     context: context,
                     isScrollControlled: true,
+                    isDismissible: false,
+                    enableDrag: false,
                     backgroundColor: Colors.transparent,
                     builder: (_) => const _AddRecurringSheet(),
                   ),
@@ -157,14 +161,13 @@ class _RecurringTile extends ConsumerWidget {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              '$currency${NumberFormat('#,##0').format(item.amount)}',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: AppType.body,
-                color: item.isActive ? scheme.ink : scheme.muted,
-                fontFeatures: AppType.tabular,
-              ),
+            MoneyText(
+              item.amount,
+              currency: currency,
+              decimals: true,
+              weight: FontWeight.bold,
+              size: AppType.body,
+              color: item.isActive ? scheme.ink : scheme.muted,
             ),
             const SizedBox(width: 8),
             PopupMenuButton<String>(
@@ -228,6 +231,8 @@ class _RecurringTile extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
       backgroundColor: Colors.transparent,
       builder: (_) => _AddRecurringSheet(initial: item),
     );
@@ -311,6 +316,7 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
   Category _category = Category.bills;
   String _frequency = 'monthly';
   DateTime _startDate = dateOnly(DateTime.now());
+  late DateTime _initialDate;
   bool _saving = false;
   String? _error;
 
@@ -327,6 +333,7 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
       _frequency = initial.frequency;
       _startDate = dateOnly(initial.startDate);
     }
+    _initialDate = _startDate;
   }
 
   @override
@@ -334,6 +341,25 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
     _titleCtrl.dispose();
     _amountCtrl.dispose();
     super.dispose();
+  }
+
+  /// Edits diff against the stored rule; a new rule is dirty once anything is
+  /// typed, the category/frequency leaves its default, or the date moves.
+  bool _hasInput() {
+    final initial = widget.initial;
+    final dateChanged = !isSameDay(_startDate, _initialDate);
+    if (initial == null) {
+      return _titleCtrl.text.trim().isNotEmpty ||
+          _amountCtrl.text.trim().isNotEmpty ||
+          _category != Category.bills ||
+          _frequency != 'monthly' ||
+          dateChanged;
+    }
+    if (_titleCtrl.text.trim() != initial.title) return true;
+    if (parsePositiveAmount(_amountCtrl.text) != initial.amount) return true;
+    return _category != initial.category ||
+        _frequency != initial.frequency ||
+        dateChanged;
   }
 
   Future<void> _save() async {
@@ -421,7 +447,7 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
   Widget build(BuildContext context) {
     final scheme = SchemeTheme.of(context);
 
-    return Container(
+    final sheet = Container(
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -448,12 +474,26 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            Text(
-              _editing ? 'Edit Recurring Expense' : 'New Recurring Expense',
-              style: const TextStyle(
-                fontSize: AppType.title,
-                fontWeight: FontWeight.bold,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _editing ? 'Edit Recurring Expense' : 'New Recurring Expense',
+                    style: const TextStyle(
+                      fontSize: AppType.title,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Close',
+                  color: scheme.muted,
+                  onPressed: _saving
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                ),
+              ],
             ),
             const SizedBox(height: 20),
 
@@ -463,7 +503,7 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
               decoration: InputDecoration(
                 labelText: 'Title (e.g. Netflix, Rent)',
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppRadius.mdAll,
                 ),
                 prefixIcon: const Icon(Icons.label_outline),
               ),
@@ -479,7 +519,7 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
               decoration: InputDecoration(
                 labelText: 'Amount',
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppRadius.mdAll,
                 ),
                 prefixIcon: const Icon(Icons.payments_outlined),
               ),
@@ -617,6 +657,11 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
           ],
         ),
       ),
+    );
+    return UnsavedChangesGuard(
+      hasChanges: _hasInput,
+      isBusy: () => _saving,
+      child: sheet,
     );
   }
 }

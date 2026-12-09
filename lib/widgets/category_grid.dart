@@ -52,13 +52,20 @@ class CategoryGrid extends StatelessWidget {
               children: [
                 Icon(category.icon, color: categoryColor, size: 28),
                 const SizedBox(height: AppSpacing.xs),
-                Text(
-                  category.displayName,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected ? categoryColor : scheme.ink,
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      category.displayName,
+                      maxLines: 1,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontWeight:
+                            isSelected ? FontWeight.w700 : FontWeight.w500,
+                        color: isSelected ? categoryColor : scheme.ink,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
                   ),
-                  textAlign: TextAlign.center,
                 ),
               ],
             ),

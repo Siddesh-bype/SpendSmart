@@ -949,7 +949,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               );
               final hasBudget = budget.monthlyLimit > 0;
               final limit = budget.monthlyLimit;
-              final pct = hasBudget ? (spent / limit).clamp(0.0, 1.0) : 0.0;
+              final rawPct = hasBudget ? spent / limit : 0.0;
+              final pct = rawPct.clamp(0.0, 1.0);
               return Padding(
                 padding: const EdgeInsets.only(bottom: 16),
                 child: Column(
@@ -1030,13 +1031,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       const SizedBox(height: 4),
                       Align(
                         alignment: Alignment.centerRight,
-                        child: Text(
-                          '${(pct * 100).toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            fontSize: AppType.caption,
-                            fontWeight: FontWeight.bold,
-                            color: pct > 0.85 ? scheme.error : scheme.muted,
-                          ),
+                        child: Wrap(
+                          spacing: AppSpacing.sm,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              '${(rawPct * 100).toStringAsFixed(0)}%',
+                              style: TextStyle(
+                                fontSize: AppType.caption,
+                                fontWeight: FontWeight.bold,
+                                color: pct > 0.85 ? scheme.error : scheme.muted,
+                                fontFeatures: AppType.tabular,
+                              ),
+                            ),
+                            if (spent > limit)
+                              Text(
+                                '${formatMoney(spent - limit, currency: currency)} over',
+                                style: TextStyle(
+                                  color: scheme.error,
+                                  fontSize: AppType.caption,
+                                  fontWeight: FontWeight.bold,
+                                  fontFeatures: AppType.tabular,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ],

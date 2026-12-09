@@ -45,45 +45,47 @@ class GroupsScreen extends ConsumerWidget {
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: Material(
-              color: scheme.ctaFill,
-              borderRadius: AppRadius.mdAll,
-              child: InkWell(
+            child: Center(
+              child: Material(
+                color: scheme.ctaFill,
                 borderRadius: AppRadius.mdAll,
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    isDismissible: false,
-                    enableDrag: false,
-                    shape: const RoundedRectangleBorder(
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(20),
-                      ),
-                    ),
-                    builder: (_) => const AddGroupSheet(),
-                  );
-                },
-                child: AppTapTarget(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.add_rounded, size: 18, color: scheme.ctaText),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(
-                          'New Group',
-                          style: TextStyle(
-                            color: scheme.ctaText,
-                            fontSize: AppType.body,
-                            fontWeight: FontWeight.bold,
-                          ),
+                child: InkWell(
+                  borderRadius: AppRadius.mdAll,
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      isDismissible: false,
+                      enableDrag: false,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(20),
                         ),
-                      ],
+                      ),
+                      builder: (_) => const AddGroupSheet(),
+                    );
+                  },
+                  child: AppTapTarget(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.add_rounded, size: 18, color: scheme.ctaText),
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            'New Group',
+                            style: TextStyle(
+                              color: scheme.ctaText,
+                              fontSize: AppType.body,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

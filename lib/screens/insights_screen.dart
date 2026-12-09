@@ -20,6 +20,7 @@ import '../utils/spending_comparison.dart';
 import '../widgets/money_text.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/section_header.dart';
+import '../widgets/unsaved_changes.dart';
 
 class InsightsScreen extends ConsumerWidget {
   const InsightsScreen({super.key});
@@ -423,6 +424,8 @@ class InsightsScreen extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -755,54 +758,64 @@ class _AiAssistantSheetState extends State<_AiAssistantSheet> {
       'Bills breakdown',
     ];
 
-    return Padding(
-      padding: EdgeInsets.only(
-        bottom:
-            MediaQuery.of(context).viewInsets.bottom +
-            MediaQuery.of(context).padding.bottom +
-            AppSpacing.lg,
-        left: AppSpacing.lg,
-        right: AppSpacing.lg,
-        top: AppSpacing.lg,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.auto_awesome,
-                  color: scheme.primary,
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'AI Financial Advisor',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+    return UnsavedChangesGuard(
+      hasChanges: () => _controller.text.trim().isNotEmpty,
+      child: Padding(
+        padding: EdgeInsets.only(
+          bottom:
+              MediaQuery.of(context).viewInsets.bottom +
+              MediaQuery.of(context).padding.bottom +
+              AppSpacing.lg,
+          left: AppSpacing.lg,
+          right: AppSpacing.lg,
+          top: AppSpacing.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  Text(
-                    '100% Offline • Instant Heuristic Insights',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: scheme.primary,
-                    ),
+                  child: Icon(
+                    Icons.auto_awesome,
+                    color: scheme.primary,
+                    size: 20,
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'AI Financial Advisor',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        '100% Offline • Instant Heuristic Insights',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Close',
+                  color: scheme.muted,
+                  onPressed: () => Navigator.of(context).maybePop(),
+                ),
+              ],
+            ),
           const SizedBox(height: AppSpacing.md),
           // Only the middle scrolls: the header above and the input Row
           // below stay pinned, so a long answer can never push the input
@@ -845,7 +858,7 @@ class _AiAssistantSheetState extends State<_AiAssistantSheet> {
                       padding: const EdgeInsets.all(AppSpacing.md),
                       decoration: BoxDecoration(
                         color: scheme.surface,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: AppRadius.mdAll,
                         border: Border.all(color: scheme.border),
                       ),
                       child: Column(
@@ -895,7 +908,7 @@ class _AiAssistantSheetState extends State<_AiAssistantSheet> {
                     hintText: 'Ask about your spending...',
                     isDense: true,
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: AppRadius.mdAll,
                     ),
                   ),
                   onSubmitted: (val) {
@@ -913,7 +926,7 @@ class _AiAssistantSheetState extends State<_AiAssistantSheet> {
                   backgroundColor: scheme.ctaFill,
                   foregroundColor: scheme.ctaText,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppRadius.mdAll,
                   ),
                 ),
                 onPressed: _isProcessing
@@ -929,6 +942,7 @@ class _AiAssistantSheetState extends State<_AiAssistantSheet> {
           ),
         ],
       ),
+    ),
     );
   }
 }

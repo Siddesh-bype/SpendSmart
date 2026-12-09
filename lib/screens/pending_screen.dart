@@ -201,6 +201,21 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
               }
             }
 
+            // Snapshot each affected merchant's previous learned category
+            // BEFORE anything is applied, so Undo can restore merchant
+            // memory too: re-save the previous category, or remove the
+            // entry when there was none. MerchantMemory stores a plain
+            // built-in Category (no customCategoryId), so Category? is
+            // the whole previous state; null means "no entry existed".
+            final previousMerchantByMerchant = <String, Category?>{};
+            for (final s in confidentSuggestions) {
+              previousMerchantByMerchant.putIfAbsent(
+                s.merchant,
+                () => storage.getMerchantMemory(s.merchant)?.category,
+              );
+            }
+            final appliedMerchants = <String>{};
+
             final undoById =
                 <String, ({Category category, bool isUncategorized})>{};
             int applied = 0;
@@ -229,6 +244,7 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
               if (previous != null) undoById[s.expenseId] = previous;
               try {
                 await merchantsNotifier.correctMerchant(s.merchant, s.category);
+                appliedMerchants.add(s.merchant);
               } catch (_) {
                 merchantFailed++;
               }
@@ -279,11 +295,38 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
                               // reports only what was actually restored.
                             }
                           }
+                          // Restore merchant memory for every merchant
+                          // this batch actually re-taught. Best-effort and
+                          // independent of the expense count above, so the
+                          // Undo messages stay exactly as they were.
+                          for (final entry
+                              in previousMerchantByMerchant.entries) {
+                            if (!appliedMerchants.contains(entry.key)) {
+                              continue;
+                            }
+                            try {
+                              final previousCategory = entry.value;
+                              if (previousCategory == null) {
+                                await storage.deleteMerchantMemory(entry.key);
+                              } else {
+                                await merchantsNotifier.correctMerchant(
+                                  entry.key,
+                                  previousCategory,
+                                );
+                              }
+                            } catch (_) {
+                              // Keep restoring the rest; a merchant rule
+                              // that stays is reported nowhere, matching
+                              // the expense count's best-effort undo.
+                            }
+                          }
                           messenger.showSnackBar(
                             SnackBar(
                               content: Text(
                                 restored == 0
                                     ? 'Could not undo the auto-categorization.'
+                                    : restored < undoById.length
+                                    ? 'Undid $restored auto-categorization${restored == 1 ? '' : 's'}; ${undoById.length - restored} could not be restored.'
                                     : 'Undid $restored auto-categorization${restored == 1 ? '' : 's'}.',
                               ),
                             ),
@@ -440,7 +483,7 @@ class _AiBatchCategorizeSheetState extends State<_AiBatchCategorizeSheet> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: scheme.ctaFill,
                 foregroundColor: scheme.ctaText,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
               ),
               icon: _applying
                   ? const SizedBox(
@@ -524,34 +567,36 @@ class _PendingTile extends ConsumerWidget {
               InkWell(
                 onTap: () => _categorize(context, ref, suggestedCategory),
                 borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: scheme.primary.withValues(alpha: 0.4)),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.auto_awesome, size: 13, color: scheme.primary),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          'AI Suggestion: ${suggestedCategory.displayName}',
-                          style: TextStyle(
-                            fontSize: AppType.caption,
-                            fontWeight: FontWeight.bold,
-                            color: scheme.primary,
+                child: AppTapTarget(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: scheme.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: scheme.primary.withValues(alpha: 0.4)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.auto_awesome, size: 13, color: scheme.primary),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            'AI Suggestion: ${suggestedCategory.displayName}',
+                            style: TextStyle(
+                              fontSize: AppType.caption,
+                              fontWeight: FontWeight.bold,
+                              color: scheme.primary,
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '· Tap to apply',
-                        style: TextStyle(fontSize: AppType.caption, color: scheme.muted),
-                      ),
-                    ],
+                        const SizedBox(width: 6),
+                        Text(
+                          '· Tap to apply',
+                          style: TextStyle(fontSize: AppType.caption, color: scheme.muted),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

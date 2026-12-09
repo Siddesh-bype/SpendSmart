@@ -31,6 +31,13 @@ class AppTheme {
       outlineVariant: tokens.border,
     );
 
+    // Disabled pair: tint background with muted foreground. Light muted
+    // alone is only 4.17:1 on tint, so darken it locally (5.22:1 on tint);
+    // dark muted on tint (elevated) is 5.77:1 as-is.
+    final disabledForeground = isDark
+        ? tokens.muted
+        : const Color(0xFF4F5C6E);
+
     return ThemeData(
       useMaterial3: true,
       brightness: scheme.brightness,
@@ -157,6 +164,8 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: tokens.ctaFill,
           foregroundColor: tokens.ctaText,
+          disabledBackgroundColor: tokens.tint,
+          disabledForegroundColor: disabledForeground,
           textStyle: textTheme.labelLarge,
           shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
         ),
@@ -164,6 +173,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: tokens.primary,
+          disabledForegroundColor: disabledForeground,
           textStyle: textTheme.labelLarge,
           shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
         ),
@@ -171,6 +181,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: tokens.primary,
+          disabledForegroundColor: disabledForeground,
           textStyle: textTheme.labelLarge,
           side: BorderSide(color: tokens.border),
           shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
@@ -252,8 +263,9 @@ class SchemeTheme {
 
   /// Contrast-safe foreground color for a user-picked custom category color
   /// when drawn on [bg] or [surface].
-  Color readableOnSurface(Color c) =>
-      Scheme.readableOn(Scheme.readableOn(c, bg), surface);
+  Color readableOnSurface(Color c, {Color? on}) => on != null
+      ? Scheme.readableOn(c, on)
+      : Scheme.readableOn(Scheme.readableOn(c, bg), surface);
 
   static const dark = SchemeTheme(
     bg: Scheme.darkBg,

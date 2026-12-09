@@ -252,7 +252,7 @@ class _MainScaffoldState extends ConsumerState<MainScaffold>
                 ),
                 decoration: BoxDecoration(
                   color: selected ? scheme.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: AppRadius.mdAll,
                 ),
                 child: Icon(
                   selected ? activeIcon : inactiveIcon,
