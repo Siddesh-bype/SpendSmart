@@ -17,7 +17,6 @@ import '../providers/merchant_memory_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/recurring_expense_provider.dart';
 import '../providers/service_provider.dart';
-import '../providers/spending_goal_provider.dart';
 import '../services/csv_import_service.dart';
 import '../services/export_service.dart';
 import '../services/pdf_export_service.dart';
@@ -27,7 +26,6 @@ import '../utils/validation.dart';
 import 'pdf_import_screen.dart';
 import 'insights_screen.dart';
 import 'lending_screen.dart';
-import 'spending_goals_screen.dart';
 import 'report_screen.dart';
 import 'backup_screen.dart';
 import 'category_manager_screen.dart';
@@ -43,6 +41,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   /// Guards the CSV/PDF import-export handlers against double-taps: a second
   /// tap mid-operation would re-open the picker or re-run an export.
   bool _dataBusy = false;
+
+  /// Which guarded action turned [_dataBusy] on, so its tile can show a
+  /// spinner instead of every tile merely looking disabled.
+  String? _dataBusyAction;
+
+  void _setDataBusy(String action) {
+    setState(() {
+      _dataBusy = true;
+      _dataBusyAction = action;
+    });
+  }
+
+  void _clearDataBusy() {
+    if (!mounted) return;
+    setState(() {
+      _dataBusy = false;
+      _dataBusyAction = null;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,7 +81,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
           _sectionTitle('Preferences'),
           _tile(
-            icon: Icons.currency_rupee,
+            icon: Icons.payments_outlined,
             title: 'Currency',
             subtitle: Text(settings.currency),
             onTap: () => _editCurrency(context, ref, settings.currency),
@@ -73,7 +90,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             icon: Icons.account_balance_wallet,
             title: 'Monthly Budget',
             subtitle: Text(
-              '${settings.currency}${settings.monthlyBudget.toStringAsFixed(0)}',
+              // Zero is the app-wide "unset" sentinel, not a real budget.
+              settings.monthlyBudget > 0
+                  ? '${settings.currency}${settings.monthlyBudget.toStringAsFixed(0)}'
+                  : 'Not set',
             ),
             onTap: () => _editBudget(context, ref, settings.monthlyBudget),
           ),
@@ -132,16 +152,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           _tile(
-            icon: Icons.track_changes_rounded,
-            title: 'Spending Goals',
-            subtitle: const Text('Set and track your monthly budget goal'),
-            color: SchemeTheme.of(context).primary,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const SpendingGoalsScreen()),
-            ),
-          ),
-          _tile(
             icon: Icons.people_alt_outlined,
             title: 'Lend & Borrow',
             subtitle: const Text('Track money you gave or owe'),
@@ -171,6 +181,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               'Import expenses from a SpendSmart or custom CSV file',
             ),
             color: SchemeTheme.of(context).primary,
+            busy: _dataBusyAction == 'importCsv',
             onTap: _dataBusy ? null : () => _importCSV(context, ref),
           ),
           _tile(
@@ -186,7 +197,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _tile(
             icon: Icons.category_outlined,
             title: 'Manage Categories',
-            subtitle: const Text('Create, rename, archive, or combine categories'),
+            subtitle: const Text(
+              'Create, rename, archive, or combine categories',
+            ),
             color: SchemeTheme.of(context).primary,
             onTap: () => Navigator.push(
               context,
@@ -213,13 +226,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             title: 'Export to PDF',
             subtitle: const Text('Professional expense report with charts'),
             color: SchemeTheme.of(context).muted,
-            onTap: _dataBusy ? null : () => _exportPDF(context, ref, settings.currency),
+            busy: _dataBusyAction == 'exportPdf',
+            onTap: _dataBusy
+                ? null
+                : () => _exportPDF(context, ref, settings.currency),
           ),
           _tile(
             icon: Icons.table_chart,
             title: 'Export to CSV',
             subtitle: const Text('Save expenses as a spreadsheet'),
             color: SchemeTheme.of(context).muted,
+            busy: _dataBusyAction == 'exportCsv',
             onTap: _dataBusy ? null : () => _exportCSV(context, ref),
           ),
           _tile(
@@ -227,6 +244,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             title: 'Share CSV Report',
             subtitle: const Text('Send expense data via WhatsApp, email, etc.'),
             color: SchemeTheme.of(context).muted,
+            busy: _dataBusyAction == 'shareCsv',
             onTap: _dataBusy ? null : () => _shareCSV(context, ref),
           ),
 
@@ -237,7 +255,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             icon: Icons.delete_forever_outlined,
             title: 'Erase all data',
             subtitle: const Text('Permanently delete all local data'),
-            onTap: () => _confirmEraseAll(context, ref),
+            busy: _dataBusyAction == 'erase',
+            onTap: _dataBusy ? null : () => _confirmEraseAll(context, ref),
             danger: true,
           ),
           SizedBox(height: 16 + MediaQuery.of(context).padding.bottom),
@@ -274,6 +293,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     VoidCallback? onTap,
     Color? color,
     bool danger = false,
+    bool busy = false,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -322,7 +342,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         child: subtitle,
                       )
                     : null,
-                trailing: onTap != null
+                trailing: busy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : onTap != null
                     ? Icon(
                         Icons.chevron_right,
                         color: danger ? scheme.error : scheme.muted,
@@ -341,163 +367,172 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   /// Confirm sheet for the wipe. Nothing is erased until "Erase everything"
   /// is tapped; Cancel stays the default-focused action.
   Future<void> _confirmEraseAll(BuildContext context, WidgetRef ref) async {
-    final confirmed = await showModalBottomSheet<bool>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        final scheme = SchemeTheme.of(sheetContext);
-        return Padding(
-          padding: const EdgeInsets.only(
-            left: AppSpacing.xl,
-            right: AppSpacing.xl,
-            top: AppSpacing.xl,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    color: scheme.error,
-                    size: 22,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'Erase all data?',
-                      style: Theme.of(sheetContext).textTheme.titleMedium
-                          ?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: scheme.error,
-                          ),
+    // Held from the sheet opening until the wipe finishes, so a second tap
+    // on the tile (or re-entry before the tile rebuilds as disabled)
+    // cannot start a second erase.
+    if (_dataBusy) return;
+    _setDataBusy('erase');
+    try {
+      final confirmed = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) {
+          final scheme = SchemeTheme.of(sheetContext);
+          return Padding(
+            padding: const EdgeInsets.only(
+              left: AppSpacing.xl,
+              right: AppSpacing.xl,
+              top: AppSpacing.xl,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: scheme.error,
+                      size: 22,
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                'This permanently deletes all expenses, budgets, income, '
-                'lendings, recurring rules, split groups, group expenses and '
-                'learned merchant data, goals, notifications and preferences '
-                'stored on this device. '
-                'This cannot be undone.',
-                style: Theme.of(sheetContext).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  autofocus: true,
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    backgroundColor: scheme.ctaFill,
-                    foregroundColor: scheme.ctaText,
-                  ),
-                  onPressed: () => Navigator.pop(sheetContext, false),
-                  child: Text(
-                    'Cancel',
-                    style: TextStyle(
-                      color: scheme.ctaText,
-                      fontWeight: FontWeight.bold,
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'Erase all data?',
+                        style: Theme.of(sheetContext).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: scheme.error,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  'This permanently deletes all expenses, budgets, income, '
+                  'lendings, recurring rules, split groups, group expenses and '
+                  'learned merchant data, goals, notifications and preferences '
+                  'stored on this device. '
+                  'This cannot be undone.',
+                  style: Theme.of(sheetContext).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    autofocus: true,
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      backgroundColor: scheme.ctaFill,
+                      foregroundColor: scheme.ctaText,
+                    ),
+                    onPressed: () => Navigator.pop(sheetContext, false),
+                    child: const Text(
+                      'Cancel',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    backgroundColor: scheme.error,
-                    foregroundColor: Theme.of(sheetContext).colorScheme.onError,
-                  ),
-                  onPressed: () => Navigator.pop(sheetContext, true),
-                  child: const Text(
-                    'Erase everything',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                const SizedBox(height: AppSpacing.sm),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      backgroundColor: scheme.error,
+                      foregroundColor: Theme.of(
+                        sheetContext,
+                      ).colorScheme.onError,
+                    ),
+                    onPressed: () => Navigator.pop(sheetContext, true),
+                    child: const Text(
+                      'Erase everything',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-            ],
+                const SizedBox(height: AppSpacing.lg),
+              ],
+            ),
+          );
+        },
+      );
+
+      if (confirmed != true || !context.mounted) return;
+
+      final failures = <String>[];
+      try {
+        await ref.read(storageServiceProvider).clearAllData();
+      } catch (error) {
+        failures.add(error.toString());
+      }
+
+      final prefs = ref.read(sharedPreferencesProvider);
+      for (final key in const [
+        'currency',
+        'monthlyBudget',
+        'monthlyIncome',
+        'theme',
+        'onboardingDone',
+        'startingDayOfMonth',
+        'goal_monthly_limit',
+        'goal_enabled',
+        'daily_goals',
+        'app_notifications_v1',
+      ]) {
+        try {
+          if (prefs.containsKey(key) && !await prefs.remove(key)) {
+            failures.add('Could not remove preference "$key"');
+          }
+        } catch (error) {
+          failures.add('$key: $error');
+        }
+      }
+
+      // Rebuild providers even when one storage operation failed. This prevents
+      // the UI from presenting stale in-memory data after a partial wipe.
+      ref.invalidate(appSettingsProvider);
+      ref.invalidate(expenseProvider);
+      ref.invalidate(budgetProvider);
+      ref.invalidate(incomeProvider);
+      ref.invalidate(lendingProvider);
+      ref.invalidate(recurringExpenseProvider);
+      ref.invalidate(splitGroupProvider);
+      ref.invalidate(groupExpenseProvider);
+      ref.invalidate(merchantNotifierProvider);
+      ref.invalidate(dailyGoalProvider);
+      ref.invalidate(notificationProvider);
+      ref.invalidate(customCategoryProvider);
+
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).clearSnackBars();
+      if (failures.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Data was partially erased. ${failures.join(' ')}'),
+            backgroundColor: SchemeTheme.of(context).error,
           ),
         );
-      },
-    );
-
-    if (confirmed != true || !context.mounted) return;
-
-    final failures = <String>[];
-    try {
-      await ref.read(storageServiceProvider).clearAllData();
-    } catch (error) {
-      failures.add(error.toString());
-    }
-
-    final prefs = ref.read(sharedPreferencesProvider);
-    for (final key in const [
-      'currency',
-      'monthlyBudget',
-      'monthlyIncome',
-      'theme',
-      'onboardingDone',
-      'startingDayOfMonth',
-      'goal_monthly_limit',
-      'goal_enabled',
-      'daily_goals',
-      'app_notifications_v1',
-    ]) {
-      try {
-        if (prefs.containsKey(key) && !await prefs.remove(key)) {
-          failures.add('Could not remove preference "$key"');
-        }
-      } catch (error) {
-        failures.add('$key: $error');
+      } else {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('All data erased')));
       }
-    }
-
-    // Rebuild providers even when one storage operation failed. This prevents
-    // the UI from presenting stale in-memory data after a partial wipe.
-    ref.invalidate(appSettingsProvider);
-    ref.invalidate(expenseProvider);
-    ref.invalidate(budgetProvider);
-    ref.invalidate(incomeProvider);
-    ref.invalidate(lendingProvider);
-    ref.invalidate(recurringExpenseProvider);
-    ref.invalidate(splitGroupProvider);
-    ref.invalidate(groupExpenseProvider);
-    ref.invalidate(merchantNotifierProvider);
-    ref.invalidate(dailyGoalProvider);
-    ref.invalidate(spendingGoalProvider);
-    ref.invalidate(notificationProvider);
-    ref.invalidate(customCategoryProvider);
-
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).clearSnackBars();
-    if (failures.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Data was partially erased. ${failures.join(' ')}'),
-          backgroundColor: SchemeTheme.of(context).error,
-        ),
-      );
-    } else {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('All data erased')));
+    } finally {
+      _clearDataBusy();
     }
   }
 
   Future<void> _importCSV(BuildContext context, WidgetRef ref) async {
     if (_dataBusy) return;
-    setState(() => _dataBusy = true);
+    _setDataBusy('importCsv');
     try {
       await _runCsvImport(context, ref);
     } finally {
-      if (mounted) setState(() => _dataBusy = false);
+      _clearDataBusy();
     }
   }
 
@@ -560,7 +595,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               Text(
                 '${result.errors.length} row(s) had errors and will be skipped.',
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: AppType.caption,
                   color: SchemeTheme.of(context).warning,
                 ),
               ),
@@ -568,7 +603,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 12),
             const Text(
               'Existing or repeated matching transactions will be skipped. Continue?',
-              style: TextStyle(fontSize: 13),
+              style: TextStyle(fontSize: AppType.label),
             ),
           ],
         ),
@@ -628,11 +663,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     String currency,
   ) async {
     if (_dataBusy) return;
-    setState(() => _dataBusy = true);
+    _setDataBusy('exportPdf');
     try {
       await _runPdfExport(context, ref, currency);
     } finally {
-      if (mounted) setState(() => _dataBusy = false);
+      _clearDataBusy();
     }
   }
 
@@ -641,10 +676,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     WidgetRef ref,
     String currency,
   ) async {
-    final expenses = ref
-        .read(expenseProvider)
-        .where((e) => !e.isUncategorized)
-        .toList();
+    final expenses = ref.read(expenseProvider).toList();
     if (expenses.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No transactions to export')),
@@ -671,9 +703,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _exportCSV(BuildContext context, WidgetRef ref) async {
     if (_dataBusy) return;
-    setState(() => _dataBusy = true);
+    _setDataBusy('exportCsv');
     try {
       final expenses = ref.read(expenseProvider);
+      if (expenses.isEmpty) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No transactions to export')),
+        );
+        return;
+      }
       final path = await ExportService.exportToCSV(expenses);
       if (!context.mounted) return;
       await OpenFilex.open(path);
@@ -683,17 +722,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         const SnackBar(content: Text('CSV export failed. Try again.')),
       );
     } finally {
-      if (mounted) setState(() => _dataBusy = false);
+      _clearDataBusy();
     }
   }
 
   Future<void> _shareCSV(BuildContext context, WidgetRef ref) async {
     if (_dataBusy) return;
-    setState(() => _dataBusy = true);
+    _setDataBusy('shareCsv');
     try {
       await _runCsvShare(context, ref);
     } finally {
-      if (mounted) setState(() => _dataBusy = false);
+      _clearDataBusy();
     }
   }
 
@@ -726,15 +765,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   /// Shared scaffold for the settings edit sheets: padded column with a bold
   /// title, sheet-specific [content], and a full-width CTA. The CTA runs
-  /// [onConfirm] (if given) and then pops; without one it just pops.
+  /// [onConfirm] (if given) and pops only when it returns true, so a rejected
+  /// value keeps the sheet and the user's input on screen; without one it
+  /// just pops.
   Future<void> _showEditSheet(
     BuildContext context, {
     required String title,
     required Widget Function(BuildContext sheetContext) content,
     String buttonLabel = 'Done',
-    Future<void> Function()? onConfirm,
-  }) {
-    return showModalBottomSheet<void>(
+    Future<bool> Function()? onConfirm,
+  }) async {
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       builder: (sheetContext) {
@@ -770,15 +811,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   onPressed: onConfirm == null
                       ? () => Navigator.pop(sheetContext)
                       : () async {
-                          await onConfirm();
-                          if (sheetContext.mounted) {
+                          final shouldPop = await onConfirm();
+                          if (shouldPop && sheetContext.mounted) {
                             Navigator.pop(sheetContext);
                           }
                         },
                   child: Text(
                     buttonLabel,
-                    style: TextStyle(
-                      color: scheme.ctaText,
+                    style: const TextStyle(
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -804,7 +844,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               contentPadding: EdgeInsets.zero,
               title: Text(c),
               trailing: c == current
-                  ? Icon(Icons.check, color: SchemeTheme.of(sheetContext).primary)
+                  ? Icon(
+                      Icons.check,
+                      color: SchemeTheme.of(sheetContext).primary,
+                    )
                   : null,
               onTap: () {
                 ref.read(appSettingsProvider.notifier).updateCurrency(c);
@@ -821,47 +864,33 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     WidgetRef ref,
     double current,
   ) async {
-    final ctrl = TextEditingController(
-      text: current > 0 ? current.toStringAsFixed(0) : '',
-    );
-    final amountError = ValueNotifier<String?>(null);
+    final amountField = GlobalKey<_BudgetAmountFieldState>();
     _showEditSheet(
       context,
       title: 'Monthly Budget',
       buttonLabel: 'Save',
-      content: (sheetContext) => ValueListenableBuilder<String?>(
-        valueListenable: amountError,
-        builder: (ctx, error, _) => TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          onChanged: (v) {
-            amountError.value = v.trim().isEmpty
-                ? null
-                : (parsePositiveAmount(v) == null
-                      ? 'Enter a valid monthly budget'
-                      : null);
-          },
-          decoration: InputDecoration(
-            labelText: 'Total monthly budget',
-            prefixText: '${ref.read(appSettingsProvider).currency} ',
-            errorText: error,
-          ),
-        ),
+      content: (sheetContext) => _BudgetAmountField(
+        key: amountField,
+        initialText: current > 0 ? current.toStringAsFixed(0) : '',
+        currency: ref.read(appSettingsProvider).currency,
+        showRemove: current > 0,
+        onRemove: () async {
+          HapticFeedback.mediumImpact();
+          await ref.read(appSettingsProvider.notifier).updateBudget(0);
+          if (sheetContext.mounted) Navigator.pop(sheetContext);
+        },
       ),
       onConfirm: () async {
-        final val = parsePositiveAmount(ctrl.text);
+        final val = parsePositiveAmount(amountField.currentState?.text ?? '');
         if (val == null) {
-          amountError.value = 'Enter a valid monthly budget';
-          return;
+          amountField.currentState?.setError('Enter a valid monthly budget');
+          return false;
         }
         HapticFeedback.mediumImpact();
         await ref.read(appSettingsProvider.notifier).updateBudget(val);
+        return true;
       },
-    ).whenComplete(() {
-      ctrl.dispose();
-      amountError.dispose();
-    });
+    );
   }
 
   void _editStartingDay(BuildContext context, WidgetRef ref, int current) {
@@ -885,9 +914,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     )
                   : null,
               onTap: () {
-                ref
-                    .read(appSettingsProvider.notifier)
-                    .updateStartingDay(day);
+                ref.read(appSettingsProvider.notifier).updateStartingDay(day);
                 Navigator.pop(sheetContext);
               },
             );
@@ -912,10 +939,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           for (final t in options)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(
-                t.$3,
-                color: SchemeTheme.of(sheetContext).primary,
-              ),
+              leading: Icon(t.$3, color: SchemeTheme.of(sheetContext).primary),
               title: Text(t.$2),
               trailing: current == t.$1
                   ? Icon(
@@ -1003,24 +1027,107 @@ class _AppInfoCardState extends State<_AppInfoCard> {
           const SizedBox(height: 16),
           const Text(
             'SpendSmart',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
           FutureBuilder<PackageInfo>(
             future: _packageInfoFuture, // cached — not recreated on rebuild
             builder: (context, snapshot) => Text(
               'v${snapshot.data?.version ?? '2.1.0'}',
-              style: TextStyle(color: scheme.muted, fontSize: 12),
+              style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
             ),
           ),
           const SizedBox(height: 8),
           Text(
             'Your personal expense tracker',
-            style: TextStyle(color: scheme.muted, fontSize: 13),
+            style: TextStyle(color: scheme.muted, fontSize: AppType.label),
             textAlign: TextAlign.center,
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Monthly-budget amount field for the settings sheet. Owns its controller and
+/// error state so disposal is framework-ordered (State.dispose runs after the
+/// TextField unmounts), instead of racing the sheet's pop animation.
+class _BudgetAmountField extends StatefulWidget {
+  const _BudgetAmountField({
+    super.key,
+    required this.initialText,
+    required this.currency,
+    required this.showRemove,
+    required this.onRemove,
+  });
+
+  final String initialText;
+  final String currency;
+  final bool showRemove;
+  final Future<void> Function() onRemove;
+
+  @override
+  State<_BudgetAmountField> createState() => _BudgetAmountFieldState();
+}
+
+class _BudgetAmountFieldState extends State<_BudgetAmountField> {
+  late final TextEditingController _ctrl;
+  String? _error;
+
+  String get text => _ctrl.text;
+
+  void setError(String? error) {
+    if (mounted) setState(() => _error = error);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialText);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = SchemeTheme.of(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          controller: _ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          onChanged: (v) {
+            setState(() {
+              _error = v.trim().isEmpty
+                  ? null
+                  : (parsePositiveAmount(v) == null
+                        ? 'Enter a valid monthly budget'
+                        : null);
+            });
+          },
+          decoration: InputDecoration(
+            labelText: 'Total monthly budget',
+            prefixText: '${widget.currency} ',
+            errorText: _error,
+          ),
+        ),
+        if (widget.showRemove)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: scheme.error),
+              onPressed: () => widget.onRemove(),
+              icon: const Icon(Icons.delete_outline, size: 18),
+              label: const Text('Remove budget'),
+            ),
+          ),
+      ],
     );
   }
 }

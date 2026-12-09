@@ -14,10 +14,10 @@ import '../providers/merchant_memory_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/recurring_expense_provider.dart';
 import '../providers/service_provider.dart';
-import '../providers/spending_goal_provider.dart';
 import '../services/backup_service.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
+import '../widgets/money_text.dart';
 
 class BackupScreen extends ConsumerStatefulWidget {
   const BackupScreen({super.key});
@@ -178,12 +178,15 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             0,
             freshLabel: 'included',
           ),
-          if (preview.preferenceKeys.isNotEmpty) ...[
+          if (preview.preferenceValues.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Included: ${preview.preferenceKeys.map(_preferenceLabel).join(', ')}',
-              style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
-            ),
+            for (final key in preview.preferenceKeys)
+              _preferenceRow(
+                context,
+                key,
+                preview.preferenceValues[key],
+                preview.preferenceValues['currency'] as String?,
+              ),
           ],
           const SizedBox(height: AppSpacing.md),
           Text(
@@ -238,12 +241,104 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     'theme' => 'theme',
     'onboardingDone' => 'onboarding',
     'startingDayOfMonth' => 'cycle start day',
-    'goal_monthly_limit' => 'spending goal',
-    'goal_enabled' => 'goal status',
+    // Left over from the removed Spending Goals feature. Old backups still
+    // carry them, so they stay restorable but are inert.
+    'goal_monthly_limit' => 'unused',
+    'goal_enabled' => 'unused',
     'daily_goals' => 'daily goals',
     'app_notifications_v1' => 'notifications',
     _ => key,
   };
+
+  /// Keys whose value is a blob: the preview names them instead of pretending
+  /// a before/after diff would be readable.
+  static const _opaquePreferenceKeys = {
+    'daily_goals',
+    'app_notifications_v1',
+    'goal_monthly_limit',
+    'goal_enabled',
+  };
+
+  String _currentCurrency() =>
+      ref.read(sharedPreferencesProvider).getString('currency') ?? '₹';
+
+  /// What this device has now, read the same way [AppSettingsNotifier] does.
+  dynamic _currentPreference(String key) {
+    final prefs = ref.read(sharedPreferencesProvider);
+    return switch (key) {
+      'currency' => prefs.getString('currency') ?? '₹',
+      'monthlyBudget' =>
+        prefs.getDouble('monthlyBudget') ??
+            prefs.getDouble('monthlyIncome') ??
+            0.0,
+      'monthlyIncome' =>
+        prefs.getDouble('monthlyIncome') ??
+            prefs.getDouble('monthlyBudget') ??
+            0.0,
+      'startingDayOfMonth' => prefs.getInt('startingDayOfMonth') ?? 1,
+      'theme' => prefs.getString('theme') ?? 'system',
+      'onboardingDone' => prefs.getBool('onboardingDone') ?? false,
+      _ => null,
+    };
+  }
+
+  String _formatPreference(String key, dynamic value, String moneyCurrency) {
+    switch (key) {
+      case 'monthlyBudget':
+      case 'monthlyIncome':
+        return formatMoney(
+          value is num ? value.toDouble() : 0,
+          currency: moneyCurrency,
+        );
+      case 'startingDayOfMonth':
+        return 'day ${value is int ? value : 1}';
+      case 'onboardingDone':
+        return value == true ? 'done' : 'not done';
+      case 'theme':
+        return value?.toString() ?? 'system';
+      case 'currency':
+        return value?.toString() ?? '₹';
+      default:
+        return value?.toString() ?? 'default';
+    }
+  }
+
+  Widget _preferenceRow(
+    BuildContext context,
+    String key,
+    dynamic value,
+    String? backupCurrency,
+  ) {
+    final scheme = SchemeTheme.of(context);
+    // The budget is meaningless without a symbol; prefer the backup's own
+    // currency so the row reflects the file, not just this device.
+    final moneyCurrency = backupCurrency ?? _currentCurrency();
+    final detail = _opaquePreferenceKeys.contains(key)
+        ? 'included'
+        : '${_formatPreference(key, _currentPreference(key), moneyCurrency)}'
+              ' → ${_formatPreference(key, value, moneyCurrency)}';
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _preferenceLabel(key),
+              style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Flexible(
+            child: Text(
+              detail,
+              textAlign: TextAlign.right,
+              style: TextStyle(color: scheme.ink, fontSize: AppType.caption),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _share() async {
     setState(() {
@@ -298,26 +393,52 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
   Future<void> _confirmRestore() async {
     final snapshot = _snapshot;
     if (snapshot == null) return;
+    var recordsOnly = false;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Restore backup?'),
-        content: const Text(
-          'This will merge new records and restore the backed-up settings. Existing records with the same key will be kept. Continue?',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Restore backup?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'This will merge new records and restore the backed-up settings. Existing records with the same key will be kept. Continue?',
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                value: recordsOnly,
+                onChanged: (value) =>
+                    setDialogState(() => recordsOnly = value ?? false),
+                title: const Text('Records only'),
+                subtitle: const Text(
+                  "Leave this device's settings unchanged",
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Restore'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Restore'),
-          ),
-        ],
       ),
     );
     if (confirmed != true || !mounted) return;
+
+    final service = ref.read(backupServiceProvider);
+    // Counts can drift between selecting the file and restoring it: other
+    // screens may have written records in between. Recompute so the card and
+    // the result describe the restore that is actually about to run.
+    setState(() => _preview = service.preview(snapshot));
 
     setState(() {
       _busy = true;
@@ -329,7 +450,10 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     var restoreStarted = false;
     try {
       restoreStarted = true;
-      final result = await ref.read(backupServiceProvider).restore(snapshot);
+      final result = await service.restore(
+        snapshot,
+        restorePreferences: !recordsOnly,
+      );
       if (!mounted) return;
       setState(() {
         _snapshot = null;
@@ -337,7 +461,13 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Restored ${result.totalInserted} new record(s).'),
+          content: Text(
+            recordsOnly
+                ? 'Restored ${result.totalInserted} new record(s); '
+                      '${result.totalSkipped} kept. Settings unchanged.'
+                : 'Restored ${result.totalInserted} new record(s) and '
+                      '${result.preferences} setting(s); existing records kept.',
+          ),
         ),
       );
     } on BackupFormatException catch (error) {
@@ -366,7 +496,6 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     container.invalidate(groupExpenseProvider);
     container.invalidate(merchantNotifierProvider);
     container.invalidate(dailyGoalProvider);
-    container.invalidate(spendingGoalProvider);
     container.invalidate(notificationProvider);
     container.invalidate(customCategoryProvider);
   }

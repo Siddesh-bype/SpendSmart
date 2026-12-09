@@ -98,7 +98,10 @@ class _NotifCard extends ConsumerWidget {
     return GestureDetector(
       onTap: () => ref.read(notificationProvider.notifier).markRead(notification.id),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: AppMotion.duration(
+          context,
+          const Duration(milliseconds: 200),
+        ),
         decoration: BoxDecoration(
           color: scheme.surface,
           border: Border.all(

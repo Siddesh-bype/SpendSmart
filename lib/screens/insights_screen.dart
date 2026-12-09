@@ -14,7 +14,9 @@ import '../services/financial_calculation_engine.dart';
 import '../services/expense_category_resolver.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
+import '../utils/constants.dart';
 import '../utils/financial_period.dart';
+import '../utils/spending_comparison.dart';
 import '../widgets/money_text.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/section_header.dart';
@@ -39,7 +41,7 @@ class InsightsScreen extends ConsumerWidget {
 
     final thisTotal = thisMonth.fold(0.0, (a, b) => a + b.amount);
     final lastTotal = lastMonth.fold(0.0, (a, b) => a + b.amount);
-    final change = lastTotal > 0 ? ((thisTotal - lastTotal) / lastTotal * 100) : 0.0;
+    final comparison = compareSpending(thisTotal, lastTotal);
 
     // AI Financial Review & Health Scoring
     final aiReview = AiFinancialAdvisorService.generateReview(
@@ -70,14 +72,13 @@ class InsightsScreen extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: 'Ask AI Advisor',
-            constraints:
-                const BoxConstraints.tightFor(width: 44, height: 44),
+            constraints: const BoxConstraints.tightFor(width: 44, height: 44),
             icon: Icon(
               Icons.chat_bubble_outline,
               color: SchemeTheme.of(context).primary,
             ),
-             onPressed: () =>
-                 _showAiChatModal(context, expenses, settings, catalog),
+            onPressed: () =>
+                _showAiChatModal(context, expenses, settings, catalog),
           ),
         ],
       ),
@@ -85,7 +86,8 @@ class InsightsScreen extends ConsumerWidget {
           ? EmptyState(
               icon: Icons.insights_outlined,
               title: 'No insights yet',
-              subtitle: 'Add a few expenses and patterns, health scores and '
+              subtitle:
+                  'Add a few expenses and patterns, health scores and '
                   'spending trends will show up here.',
             )
           : ListView(
@@ -104,7 +106,7 @@ class InsightsScreen extends ConsumerWidget {
                 _comparisonCard(
                   thisTotal,
                   lastTotal,
-                  change,
+                  comparison,
                   settings.currency,
                 ),
                 const SizedBox(height: AppSpacing.lg),
@@ -121,9 +123,9 @@ class InsightsScreen extends ConsumerWidget {
                 if (topCat != null) ...[
                   _infoCard(
                     context,
-                     icon: topResolved!.icon,
-                     color: topResolved.color,
-                     title: 'Top Category: ${topResolved.label}',
+                    icon: topResolved!.icon,
+                    color: topResolved.themeColor(SchemeTheme.of(context)),
+                    title: 'Top Category: ${topResolved.label}',
                     subtitle:
                         '${settings.currency}${NumberFormat('#,##0').format(topCat.value)} this month'
                         ' (${thisTotal > 0 ? (topCat.value / thisTotal * 100).toStringAsFixed(0) : 0}% of spending)',
@@ -142,17 +144,50 @@ class InsightsScreen extends ConsumerWidget {
 
                 // 6. AI Smart Recommendations
                 const SectionHeader(title: 'AI Smart Recommendations'),
-                ...aiReview.recommendations.map((r) => _aiRecommendationCard(context, r, settings.currency)),
+                ...aiReview.recommendations.map(
+                  (r) => _aiRecommendationCard(context, r, settings.currency),
+                ),
               ],
             ),
     );
   }
 
-  Widget _aiHealthScoreCard(BuildContext context, AiFinancialReview review, String currency) {
+  Widget _aiHealthScoreCard(
+    BuildContext context,
+    AiFinancialReview review,
+    String currency,
+  ) {
     final report = review.healthReport;
+    final scheme = SchemeTheme.of(context);
+
+    // No budget means no score. Returning before the card below keeps a made-up
+    // "85 / 100" off the screen for users who have not set one.
+    if (report == null) {
+      return Container(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        decoration: BoxDecoration(
+          color: scheme.surface,
+          borderRadius: AppRadius.mdAll,
+          border: Border.all(color: scheme.border),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.auto_awesome, color: scheme.muted, size: 20),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Text(
+                '$noBudgetLabel. Add a monthly budget in Settings to see your '
+                'health score and pacing.',
+                style: TextStyle(color: scheme.muted, fontSize: AppType.body),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final pacing = review.pacing;
     final money = NumberFormat('#,##0');
-    final scheme = SchemeTheme.of(context);
 
     Color tierColor;
     switch (report.tier) {
@@ -174,7 +209,7 @@ class InsightsScreen extends ConsumerWidget {
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadius.mdAll,
         border: Border.all(color: scheme.border),
       ),
       child: Column(
@@ -183,29 +218,42 @@ class InsightsScreen extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: tierColor.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(10),
+              Expanded(
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: tierColor.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.auto_awesome,
+                        color: tierColor,
+                        size: 18,
+                      ),
                     ),
-                    child: Icon(Icons.auto_awesome, color: tierColor, size: 18),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    'Financial Health & Pacing',
-                    style: TextStyle(
-                      color: scheme.ink,
-                      fontSize: AppType.title,
-                      fontWeight: FontWeight.bold,
+                    const SizedBox(width: AppSpacing.sm),
+                    Flexible(
+                      child: Text(
+                        'Financial Health & Pacing',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: scheme.ink,
+                          fontSize: AppType.title,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: tierColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
@@ -236,7 +284,13 @@ class InsightsScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Daily Safe Spend', style: TextStyle(color: scheme.muted, fontSize: AppType.caption)),
+                    Text(
+                      'Daily Safe Spend',
+                      style: TextStyle(
+                        color: scheme.muted,
+                        fontSize: AppType.caption,
+                      ),
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       '$currency${money.format(pacing.dailySafeToSpend)} / day',
@@ -254,12 +308,20 @@ class InsightsScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Projected Month-End', style: TextStyle(color: scheme.muted, fontSize: AppType.caption)),
+                    Text(
+                      'Projected Month-End',
+                      style: TextStyle(
+                        color: scheme.muted,
+                        fontSize: AppType.caption,
+                      ),
+                    ),
                     const SizedBox(height: 2),
                     Text(
                       '$currency${money.format(pacing.projectedMonthEnd)}',
                       style: TextStyle(
-                        color: pacing.isOverBudget ? scheme.error : scheme.success,
+                        color: pacing.isOverBudget
+                            ? scheme.error
+                            : scheme.success,
                         fontWeight: FontWeight.bold,
                         fontSize: AppType.body,
                         fontFeatures: AppType.tabular,
@@ -275,7 +337,11 @@ class InsightsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _aiRecommendationCard(BuildContext context, AiRecommendation rec, String currency) {
+  Widget _aiRecommendationCard(
+    BuildContext context,
+    AiRecommendation rec,
+    String currency,
+  ) {
     final theme = Theme.of(context);
     final scheme = SchemeTheme.of(context);
     IconData icon;
@@ -309,7 +375,7 @@ class InsightsScreen extends ConsumerWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.mdAll,
         side: BorderSide(color: color.withValues(alpha: 0.25)),
       ),
       child: Padding(
@@ -360,30 +426,43 @@ class InsightsScreen extends ConsumerWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-       builder: (ctx) => _AiAssistantSheet(
-         expenses: expenses,
-         settings: settings,
-         catalog: catalog,
-       ),
+      builder: (ctx) => _AiAssistantSheet(
+        expenses: expenses,
+        settings: settings,
+        catalog: catalog,
+      ),
     );
   }
 
   Widget _comparisonCard(
     double thisMonth,
     double lastMonth,
-    double change,
+    SpendingComparison comparison,
     String currency,
   ) {
-    final isUp = change > 0;
+    final trend = comparison.trend;
+    final pct = comparison.percentChange;
     return Builder(
       builder: (context) {
         final scheme = SchemeTheme.of(context);
-        final trendColor = isUp ? scheme.error : scheme.success;
+        // Only a measured direction gets a semantic colour. An empty previous
+        // month has no direction, so it stays muted instead of reading green.
+        final trendColor = switch (trend) {
+          SpendingTrend.up => scheme.error,
+          SpendingTrend.down => scheme.success,
+          SpendingTrend.unknown || SpendingTrend.flat => scheme.muted,
+        };
+        final trendLabel = switch (trend) {
+          SpendingTrend.up => 'Spending up',
+          SpendingTrend.down => 'Spending down',
+          SpendingTrend.flat => 'No change',
+          SpendingTrend.unknown => 'No spending last month',
+        };
         return Container(
           padding: const EdgeInsets.all(AppSpacing.xl),
           decoration: BoxDecoration(
             color: scheme.surface,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: AppRadius.mdAll,
             border: Border.all(color: scheme.border),
           ),
           child: Column(
@@ -397,7 +476,12 @@ class InsightsScreen extends ConsumerWidget {
               Row(
                 children: [
                   Icon(
-                    isUp ? Icons.trending_up : Icons.trending_down,
+                    switch (trend) {
+                      SpendingTrend.up => Icons.trending_up,
+                      SpendingTrend.down => Icons.trending_down,
+                      SpendingTrend.unknown ||
+                      SpendingTrend.flat => Icons.trending_flat,
+                    },
                     color: trendColor,
                     size: AppType.title,
                   ),
@@ -407,7 +491,9 @@ class InsightsScreen extends ConsumerWidget {
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        '${isUp ? '+' : ''}${change.toStringAsFixed(1)}%',
+                        pct == null
+                            ? '—'
+                            : '${pct > 0 ? '+' : ''}${pct.toStringAsFixed(1)}%',
                         style: TextStyle(
                           color: trendColor,
                           fontSize: AppType.display,
@@ -430,7 +516,7 @@ class InsightsScreen extends ConsumerWidget {
                       ),
                     ),
                     child: Text(
-                      isUp ? 'Spending up' : 'Spending down',
+                      trendLabel,
                       style: TextStyle(
                         color: trendColor,
                         fontSize: AppType.caption,
@@ -441,33 +527,41 @@ class InsightsScreen extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  Text(
-                    'This month: ',
-                    style: TextStyle(color: scheme.muted),
-                  ),
-                  MoneyText(
-                    thisMonth,
-                    currency: currency,
-                    size: AppType.body,
-                    color: scheme.ink,
-                  ),
-                ],
+              // Label + amount read as one sentence; Text.rich lets it wrap
+              // instead of forcing a Row wider than the card.
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: 'This month: ',
+                      style: TextStyle(color: scheme.muted),
+                    ),
+                    TextSpan(
+                      text: formatMoney(thisMonth, currency: currency),
+                      style: TextStyle(
+                        color: scheme.ink,
+                        fontFeatures: AppType.tabular,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              Row(
-                children: [
-                  Text(
-                    'Last month: ',
-                    style: TextStyle(color: scheme.muted),
-                  ),
-                  MoneyText(
-                    lastMonth,
-                    currency: currency,
-                    size: AppType.body,
-                    color: scheme.muted,
-                  ),
-                ],
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: 'Last month: ',
+                      style: TextStyle(color: scheme.muted),
+                    ),
+                    TextSpan(
+                      text: formatMoney(lastMonth, currency: currency),
+                      style: TextStyle(
+                        color: scheme.muted,
+                        fontFeatures: AppType.tabular,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -532,7 +626,7 @@ class InsightsScreen extends ConsumerWidget {
     return Card(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.mdAll,
         side: BorderSide(color: scheme.border),
       ),
       child: ListTile(
@@ -543,11 +637,7 @@ class InsightsScreen extends ConsumerWidget {
             color: scheme.primary.withValues(alpha: 0.12),
             shape: BoxShape.circle,
           ),
-          child: Icon(
-            Icons.autorenew,
-            color: scheme.primary,
-            size: 20,
-          ),
+          child: Icon(Icons.autorenew, color: scheme.primary, size: 20),
         ),
         title: Text(r['name']),
         subtitle: Text(
@@ -667,7 +757,8 @@ class _AiAssistantSheetState extends State<_AiAssistantSheet> {
 
     return Padding(
       padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom +
+        bottom:
+            MediaQuery.of(context).viewInsets.bottom +
             MediaQuery.of(context).padding.bottom +
             AppSpacing.lg,
         left: AppSpacing.lg,
@@ -686,7 +777,11 @@ class _AiAssistantSheetState extends State<_AiAssistantSheet> {
                   color: scheme.primary.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(Icons.auto_awesome, color: scheme.primary, size: 20),
+                child: Icon(
+                  Icons.auto_awesome,
+                  color: scheme.primary,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: AppSpacing.md),
               Column(
@@ -694,71 +789,103 @@ class _AiAssistantSheetState extends State<_AiAssistantSheet> {
                 children: [
                   Text(
                     'AI Financial Advisor',
-                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   Text(
                     '100% Offline • Instant Heuristic Insights',
-                    style: theme.textTheme.labelSmall?.copyWith(color: scheme.primary),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.primary,
+                    ),
                   ),
                 ],
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: quickPrompts
-                  .map(
-                    (p) => Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ActionChip(
-                        avatar: Icon(Icons.bolt, size: 14, color: scheme.primary),
-                        label: Text(p, style: const TextStyle(fontSize: AppType.caption)),
-                        onPressed: () => _ask(p),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          if (_answer != null) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: scheme.border),
-              ),
+          // Only the middle scrolls: the header above and the input Row
+          // below stay pinned, so a long answer can never push the input
+          // off the bottom of the sheet.
+          Flexible(
+            child: SingleChildScrollView(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Icon(Icons.chat_bubble_outline, size: 14, color: scheme.primary),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Advisor Answer',
-                        style: TextStyle(
-                          fontSize: AppType.caption,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.primary,
-                        ),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: quickPrompts
+                          .map(
+                            (p) => Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ActionChip(
+                                avatar: Icon(
+                                  Icons.bolt,
+                                  size: 14,
+                                  color: scheme.primary,
+                                ),
+                                label: Text(
+                                  p,
+                                  style: const TextStyle(
+                                    fontSize: AppType.caption,
+                                  ),
+                                ),
+                                onPressed: () => _ask(p),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  if (_answer != null) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: scheme.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: scheme.border),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _answer!,
-                    style: theme.textTheme.bodyMedium?.copyWith(height: 1.4),
-                  ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.chat_bubble_outline,
+                                size: 14,
+                                color: scheme.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Advisor Answer',
+                                style: TextStyle(
+                                  fontSize: AppType.caption,
+                                  fontWeight: FontWeight.bold,
+                                  color: scheme.primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _answer!,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(height: AppSpacing.md),
-          ],
+          ),
+          const SizedBox(height: AppSpacing.md),
           Row(
             children: [
               Expanded(
@@ -767,7 +894,9 @@ class _AiAssistantSheetState extends State<_AiAssistantSheet> {
                   decoration: InputDecoration(
                     hintText: 'Ask about your spending...',
                     isDense: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   onSubmitted: (val) {
                     if (val.trim().isNotEmpty) _ask(val.trim());
@@ -776,8 +905,10 @@ class _AiAssistantSheetState extends State<_AiAssistantSheet> {
               ),
               const SizedBox(width: 8),
               IconButton.filled(
-                constraints:
-                    const BoxConstraints.tightFor(width: 48, height: 48),
+                constraints: const BoxConstraints.tightFor(
+                  width: 48,
+                  height: 48,
+                ),
                 style: IconButton.styleFrom(
                   backgroundColor: scheme.ctaFill,
                   foregroundColor: scheme.ctaText,

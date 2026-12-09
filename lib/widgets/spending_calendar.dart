@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
 import '../models/expense.dart';
 import '../utils/design.dart';
@@ -152,9 +153,7 @@ class SpendingCalendar extends StatelessWidget {
     final foreground = isSelected
         ? scheme.ctaText
         : isFuture
-        // 55% keeps future days clearly secondary while staying readable;
-        // 40% dropped to ~1.3:1 contrast.
-        ? scheme.muted.withValues(alpha: 0.55)
+        ? scheme.muted
         : scheme.ink;
 
     return Semantics(
@@ -205,6 +204,7 @@ class SpendingCalendar extends StatelessWidget {
                 children: [
                   Text(
                     '${date.day}',
+                    maxLines: 1,
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: foreground,
                       fontWeight: isSelected
@@ -212,16 +212,23 @@ class SpendingCalendar extends StatelessWidget {
                           : FontWeight.w500,
                     ),
                   ),
+                  // The cell is a fixed square; let the day number keep its
+                  // size and scale the amount into whatever height is left.
                   if (spent > 0)
-                    Text(
-                      _compact(spent),
-                      maxLines: 1,
-                      overflow: TextOverflow.clip,
-                      style: TextStyle(
-                        fontSize: AppType.micro,
-                        height: 1.1,
-                        color: foreground,
-                        fontFeatures: AppType.tabular,
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _compact(spent),
+                          maxLines: 1,
+                          overflow: TextOverflow.clip,
+                          style: TextStyle(
+                            fontSize: AppType.micro,
+                            height: 1.1,
+                            color: foreground,
+                            fontFeatures: AppType.tabular,
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -233,12 +240,9 @@ class SpendingCalendar extends StatelessWidget {
     );
   }
 
-  /// A cell is ~40px wide, so amounts are abbreviated: 1234 -> 1.2k.
-  static String _compact(double amount) {
-    if (amount >= 100000) return '${(amount / 100000).toStringAsFixed(1)}L';
-    if (amount >= 1000) return '${(amount / 1000).toStringAsFixed(1)}k';
-    return amount.round().toString();
-  }
+  /// A cell is ~40px wide, so amounts are compacted consistently with Analytics.
+  static String _compact(double amount) =>
+      NumberFormat.compact().format(amount);
 
   static String _monthName(int month) => const [
     'January',

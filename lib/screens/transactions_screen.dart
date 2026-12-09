@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../providers/expense_provider.dart';
 import '../providers/custom_category_provider.dart';
+import '../providers/expense_category_provider.dart';
 import '../providers/app_settings_provider.dart';
 import '../models/expense.dart';
 import '../models/category.dart';
+import '../services/expense_category_resolver.dart';
 import '../widgets/expense_tile.dart';
 import '../widgets/edit_expense_sheet.dart';
 import '../widgets/empty_state.dart';
@@ -35,6 +37,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   String _searchQuery = '';
   String _sortBy = 'date';
   DateTimeRange? _dateRange;
+  final TextEditingController _searchCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -42,6 +45,70 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     _selectedCategory = widget.initialCategory;
     _selectedCustomCategoryId = widget.initialCustomCategoryId;
   }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  /// The active chip as a resolver key, shared by filtering and "has filters".
+  ExpenseCategoryKey? get _selectedKey {
+    final customId = _selectedCustomCategoryId;
+    if (customId != null) return ExpenseCategoryKey.custom(customId);
+    final category = _selectedCategory;
+    return category == null ? null : ExpenseCategoryKey.builtIn(category);
+  }
+
+  bool get _hasFilters =>
+      _selectedKey != null || _searchQuery.isNotEmpty || _dateRange != null;
+
+  void _clearFilters() {
+    // controller.clear() does not fire onChanged, so reset the query here.
+    _searchCtrl.clear();
+    setState(() {
+      _selectedCategory = null;
+      _selectedCustomCategoryId = null;
+      _searchQuery = '';
+      _dateRange = null;
+    });
+  }
+
+  /// The single filter pipeline: chips, search, date range and sort all apply
+  /// here so the list and the "has filters" state cannot drift apart.
+  List<Expense> _visibleExpenses(
+    List<Expense> all,
+    ExpenseCategoryCatalog catalog,
+  ) {
+    final query = _searchQuery.toLowerCase();
+    final selected = _selectedKey;
+    final range = _dateRange;
+    final visible = all
+        .where((e) => !e.isUncategorized)
+        // Resolve through the catalog: an expense whose custom category was
+        // removed still matches the built-in chip it falls back to.
+        .where((e) => catalog.matches(e, selected))
+        .where((e) => query.isEmpty || e.title.toLowerCase().contains(query))
+        .where(
+          (e) =>
+              range == null ||
+              (!e.date.isBefore(range.start) &&
+                  !e.date.isAfter(range.end.add(const Duration(days: 1)))),
+        )
+        .toList();
+    if (_sortBy == 'date') {
+      visible.sort((a, b) => b.date.compareTo(a.date));
+    } else {
+      visible.sort((a, b) => b.amount.compareTo(a.amount));
+    }
+    return visible;
+  }
+
+  Widget _tile(Expense e) => ExpenseTile(
+        expense: e,
+        onEdit: () => _showEditSheet(context, e),
+        onDelete: () => _handleDelete(e),
+      );
 
   // ref is always valid here; parent is still alive
   Future<void> _handleDelete(Expense expense) async {
@@ -91,49 +158,13 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    var expenses = ref
-        .watch(expenseProvider)
-        .where((e) => !e.isUncategorized)
-        .toList();
+    final catalog = ref.watch(expenseCategoryCatalogProvider);
+    final expenses = _visibleExpenses(ref.watch(expenseProvider), catalog);
     final settings = ref.watch(appSettingsProvider);
     final customCategories = ref
         .watch(customCategoryProvider)
         .where((category) => !category.archived)
         .toList();
-
-    if (_selectedCustomCategoryId != null) {
-      expenses = expenses
-          .where((e) => e.customCategoryId == _selectedCustomCategoryId)
-          .toList();
-    } else if (_selectedCategory != null) {
-      expenses = expenses
-          .where(
-            (e) =>
-                e.customCategoryId == null && e.category == _selectedCategory,
-          )
-          .toList();
-    }
-    if (_searchQuery.isNotEmpty) {
-      expenses = expenses
-          .where(
-            (e) => e.title.toLowerCase().contains(_searchQuery.toLowerCase()),
-          )
-          .toList();
-    }
-    if (_dateRange != null) {
-      expenses = expenses
-          .where(
-            (e) =>
-                !e.date.isBefore(_dateRange!.start) &&
-                !e.date.isAfter(_dateRange!.end.add(const Duration(days: 1))),
-          )
-          .toList();
-    }
-    if (_sortBy == 'date') {
-      expenses.sort((a, b) => b.date.compareTo(a.date));
-    } else {
-      expenses.sort((a, b) => b.amount.compareTo(a.amount));
-    }
 
     final grouped = groupByMonth(expenses, (e) => e.date);
     final scheme = SchemeTheme.of(context);
@@ -143,10 +174,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
         title: const Text('Transactions'),
         actions: [
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.xs,
-              vertical: AppSpacing.sm,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
             child: Material(
               color: scheme.ctaFill,
               borderRadius: AppRadius.mdAll,
@@ -161,28 +189,30 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                     ),
                   );
                 },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.add_rounded,
-                        size: 18,
-                        color: scheme.ctaText,
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
-                      Text(
-                        'Expense',
-                        style: TextStyle(
+                child: AppTapTarget(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.add_rounded,
+                          size: 18,
                           color: scheme.ctaText,
-                          fontSize: AppType.body,
-                          fontWeight: FontWeight.bold,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: AppSpacing.xs),
+                        Text(
+                          'Expense',
+                          style: TextStyle(
+                            color: scheme.ctaText,
+                            fontSize: AppType.body,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -259,9 +289,20 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   AppSpacing.sm,
                 ),
                 child: TextField(
+                  controller: _searchCtrl,
                   decoration: InputDecoration(
                     hintText: 'Search transactions...',
                     prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _searchQuery.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.clear),
+                            tooltip: 'Clear search',
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
                     border: OutlineInputBorder(
                       borderRadius: AppRadius.mdAll,
                     ),
@@ -312,8 +353,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                       ),
                     FilterChip(
                       label: const Text('All'),
-                      selected: _selectedCategory == null &&
-                          _selectedCustomCategoryId == null,
+                      selected: _selectedKey == null,
                       selectedColor: scheme.primary.withValues(alpha: 0.15),
                       onSelected: (_) {
                         HapticFeedback.selectionClick();
@@ -348,14 +388,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         ),
                       ),
                     ),
-                    ...customCategories.map(
-                      (category) => Padding(
+                    ...customCategories.map((category) {
+                      final catColor = scheme.readableOnSurface(category.color);
+                      return Padding(
                         padding: const EdgeInsets.only(right: AppSpacing.sm),
                         child: FilterChip(
                           label: Text(category.name),
                           selected: _selectedCustomCategoryId == category.id,
-                          selectedColor: category.color.withValues(alpha: 0.25),
-                          avatar: Icon(category.icon, size: 14, color: category.color),
+                          selectedColor: catColor.withValues(alpha: 0.25),
+                          avatar: Icon(category.icon, size: 14, color: catColor),
                           onSelected: (selected) {
                             HapticFeedback.selectionClick();
                             setState(() {
@@ -364,8 +405,16 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                             });
                           },
                         ),
+                      );
+                    }),
+                    // The empty state renders its own action; this keeps the
+                    // reset reachable while filtered rows are still showing.
+                    if (_hasFilters && expenses.isNotEmpty)
+                      TextButton.icon(
+                        icon: const Icon(Icons.clear_all, size: 16),
+                        label: const Text('Clear Filters'),
+                        onPressed: _clearFilters,
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -375,74 +424,82 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
       ),
       body: expenses.isEmpty
           ? _buildEmpty()
-          : ListView.builder(
-              itemCount: grouped.length,
-              itemBuilder: (_, i) {
-                final month = grouped.keys.elementAt(i);
-                final txns = grouped[month]!;
-                final monthTotal = txns.fold(0.0, (a, b) => a + b.amount);
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                        AppSpacing.lg,
-                        AppSpacing.xs,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            '$month · ${txns.length}',
-                            style: Theme.of(context).textTheme.labelLarge
-                                ?.copyWith(
-                                  color: Theme.of(
-                                    context,
-                                  ).colorScheme.onSurfaceVariant,
+          // Month grouping keeps blocks in first-encounter order, so an amount
+          // sort would only be global if there were no month headers at all.
+          : _sortBy == 'amount'
+              ? ListView.builder(
+                  itemCount: expenses.length,
+                  itemBuilder: (_, i) => _tile(expenses[i]),
+                )
+              : ListView.builder(
+                  itemCount: grouped.length,
+                  itemBuilder: (_, i) {
+                    final month = grouped.keys.elementAt(i);
+                    final txns = grouped[month]!;
+                    final monthTotal = txns.fold(0.0, (a, b) => a + b.amount);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg,
+                            AppSpacing.lg,
+                            AppSpacing.lg,
+                            AppSpacing.xs,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '$month · ${txns.length}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .labelLarge
+                                      ?.copyWith(
+                                        color: Theme.of(
+                                          context,
+                                        ).colorScheme.onSurfaceVariant,
+                                      ),
                                 ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerRight,
+                                  child: MoneyText(
+                                    monthTotal,
+                                    currency: settings.currency,
+                                    size: AppType.body,
+                                    weight: FontWeight.w600,
+                                    color: scheme.ink,
+                                    textAlign: TextAlign.right,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          MoneyText(
-                            monthTotal,
-                            currency: settings.currency,
-                            size: AppType.body,
-                            weight: FontWeight.w600,
-                            color: scheme.ink,
-                            textAlign: TextAlign.right,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    ...txns.map(
-                      (e) => ExpenseTile(
-                        expense: e,
-                        onEdit: () => _showEditSheet(context, e),
-                        onDelete: () => _handleDelete(e),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+                        ),
+                        const Divider(height: 1),
+                        ...txns.map(_tile),
+                      ],
+                    );
+                  },
+                ),
     );
   }
 
   Widget _buildEmpty() {
     final scheme = SchemeTheme.of(context);
-    final hasFilters =
-        _selectedCategory != null ||
-        _selectedCustomCategoryId != null ||
-        _searchQuery.isNotEmpty ||
-        _dateRange != null;
     return EmptyState(
-      icon: hasFilters ? Icons.search_off_rounded : Icons.receipt_long_rounded,
-      title: hasFilters ? 'No matching transactions' : 'No transactions yet',
-      subtitle: hasFilters
+      icon: _hasFilters ? Icons.search_off_rounded : Icons.receipt_long_rounded,
+      title: _hasFilters ? 'No matching transactions' : 'No transactions yet',
+      subtitle: _hasFilters
           ? 'Try adjusting your filters or search'
           : 'Add your first expense from the + Expense action above',
-      action: hasFilters
+      action: _hasFilters
           ? OutlinedButton.icon(
               icon: const Icon(Icons.clear_all),
               label: const Text('Clear Filters'),
@@ -450,12 +507,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                 foregroundColor: scheme.primary,
                 side: BorderSide(color: scheme.primary),
               ),
-              onPressed: () => setState(() {
-                _selectedCategory = null;
-                _selectedCustomCategoryId = null;
-                _searchQuery = '';
-                _dateRange = null;
-              }),
+              onPressed: _clearFilters,
             )
           : null,
     );
@@ -466,6 +518,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      // EditExpenseSheet guards unsaved input with a PopScope; drag/barrier
+      // dismissal pops the route directly and would bypass that guard.
+      isDismissible: false,
+      enableDrag: false,
       builder: (_) => EditExpenseSheet(expense: expense),
     );
   }

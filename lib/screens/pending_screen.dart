@@ -12,6 +12,7 @@ import '../services/category_classifier.dart';
 import '../services/ai_financial_advisor_service.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
+import '../widgets/empty_state.dart';
 
 class PendingScreen extends ConsumerStatefulWidget {
   const PendingScreen({super.key});
@@ -35,55 +36,35 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
       appBar: AppBar(
         title: const Text(
           'Pending Categorization',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         actions: [
           if (pending.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: TextButton.icon(
-                onPressed: _isAnalyzing ? null : () => _runAiAutoCategorize(context, pending),
-                icon: _isAnalyzing
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(Icons.auto_awesome, size: 16, color: scheme.primary),
-                label: Text(
-                  'Auto-Categorize',
-                  style: TextStyle(
-                    color: scheme.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: AppType.label,
-                  ),
-                ),
-              ),
+            IconButton(
+              tooltip: 'Auto-Categorize',
+              onPressed: _isAnalyzing
+                  ? null
+                  : () async {
+                      await _runAiAutoCategorize(context, pending);
+                    },
+              icon: _isAnalyzing
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(Icons.auto_awesome, color: scheme.primary),
             ),
         ],
       ),
       body: pending.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.check_circle_outline,
-                    size: 64,
-                    color: scheme.success,
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'All caught up!',
-                    style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'No pending transactions to categorize.',
-                    style: TextStyle(color: scheme.muted),
-                  ),
-                ],
-              ),
+          ? EmptyState(
+              icon: Icons.check_circle_outline,
+              iconColor: scheme.success,
+              title: 'All caught up!',
+              subtitle: 'No pending transactions to categorize.',
             )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,7 +75,7 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
                     padding: const EdgeInsets.all(AppSpacing.md),
                     decoration: BoxDecoration(
                       color: scheme.surface,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: AppRadius.mdAll,
                       border: Border.all(color: scheme.border),
                     ),
                     child: Row(
@@ -158,10 +139,16 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
   }
 
   Future<void> _runAiAutoCategorize(BuildContext context, List<Expense> pending) async {
+    if (_isAnalyzing) return;
     setState(() => _isAnalyzing = true);
     HapticFeedback.mediumImpact();
 
     try {
+      // Let the busy spinner paint before the synchronous classifier runs;
+      // without this yield the frame never rebuilds on long lists.
+      await Future<void>.delayed(Duration.zero);
+      if (!mounted || !context.mounted) return;
+
       final storage = ref.read(storageServiceProvider);
       final suggestions = AiFinancialAdvisorService.categorizePendingExpenses(
         expenses: pending,
@@ -172,8 +159,7 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
         (s) => (s.confidence == AiConfidence.high || s.confidence == AiConfidence.medium) && s.category != Category.other,
       ).toList();
 
-      if (!mounted) return;
-      setState(() => _isAnalyzing = false);
+      if (!mounted || !context.mounted) return;
 
       if (confidentSuggestions.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -184,7 +170,7 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
         return;
       }
 
-      showModalBottomSheet(
+      await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
         shape: const RoundedRectangleBorder(
@@ -193,49 +179,137 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
         builder: (sheetContext) => _AiBatchCategorizeSheet(
           suggestions: confidentSuggestions,
           onApplyAll: () async {
-            Navigator.pop(sheetContext);
             final messenger = ScaffoldMessenger.of(context);
             final expensesNotifier = ref.read(expenseProvider.notifier);
             final merchantsNotifier = ref.read(merchantNotifierProvider.notifier);
 
-            int applied = 0;
-            var failed = 0;
+            // Snapshot each suggested expense's current category before
+            // anything changes, so Undo can restore it exactly.
+            final previousById =
+                <String, ({Category category, bool isUncategorized})>{};
+            final currentById = {
+              for (final expense in ref.read(expenseProvider))
+                expense.id: expense,
+            };
             for (final s in confidentSuggestions) {
-              try {
-                await expensesNotifier.categorizeExpense(s.expenseId, s.category);
-                await merchantsNotifier.correctMerchant(s.merchant, s.category);
-                applied++;
-              } catch (_) {
-                failed++;
+              final previous = currentById[s.expenseId];
+              if (previous != null) {
+                previousById[s.expenseId] = (
+                  category: previous.category,
+                  isUncategorized: previous.isUncategorized,
+                );
               }
             }
 
+            final undoById =
+                <String, ({Category category, bool isUncategorized})>{};
+            int applied = 0;
+            var failed = 0;
+            var merchantFailed = 0;
+            for (final s in confidentSuggestions) {
+              final previous = previousById[s.expenseId];
+              try {
+                final saved = await expensesNotifier.categorizeExpense(
+                  s.expenseId,
+                  s.category,
+                );
+                // The expense may have been deleted meanwhile: count it as
+                // failed instead of over-reporting the batch summary.
+                if (!saved) {
+                  failed++;
+                  continue;
+                }
+              } catch (_) {
+                failed++;
+                continue;
+              }
+              // The expense is categorized from here on, so it is counted and
+              // made undoable even when only the merchant reminder write fails.
+              applied++;
+              if (previous != null) undoById[s.expenseId] = previous;
+              try {
+                await merchantsNotifier.correctMerchant(s.merchant, s.category);
+              } catch (_) {
+                merchantFailed++;
+              }
+            }
+
+            if (sheetContext.mounted) Navigator.pop(sheetContext);
             messenger.showSnackBar(
               SnackBar(
                 content: Text(
-                  failed == 0
+                  failed == 0 && merchantFailed == 0
                       ? 'Successfully auto-categorized $applied transaction${applied == 1 ? '' : 's'}!'
-                      : '$applied categorized, $failed could not be saved. Try again for the rest.',
+                      : merchantFailed == 0
+                      ? '$applied categorized, $failed could not be saved. Try again for the rest.'
+                      : failed == 0
+                      ? '$applied categorized, but $merchantFailed merchant reminder${merchantFailed == 1 ? '' : 's'} could not be saved.'
+                      : '$applied categorized, $failed could not be saved, and $merchantFailed merchant reminder${merchantFailed == 1 ? '' : 's'} failed to update.',
                 ),
+                duration: undoById.isEmpty
+                    ? const Duration(seconds: 4)
+                    : const Duration(seconds: 8),
+                action: undoById.isEmpty
+                    ? null
+                    : SnackBarAction(
+                        label: 'Undo',
+                        onPressed: () async {
+                          var restored = 0;
+                          for (final entry in undoById.entries) {
+                            try {
+                              Expense? current;
+                              for (final expense
+                                  in ref.read(expenseProvider)) {
+                                if (expense.id == entry.key) {
+                                  current = expense;
+                                  break;
+                                }
+                              }
+                              if (current == null) continue;
+                              await expensesNotifier.updateExpense(
+                                current.copyWith(
+                                  category: entry.value.category,
+                                  isUncategorized:
+                                      entry.value.isUncategorized,
+                                ),
+                              );
+                              restored++;
+                            } catch (_) {
+                              // Keep undoing the rest; the count below
+                              // reports only what was actually restored.
+                            }
+                          }
+                          messenger.showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                restored == 0
+                                    ? 'Could not undo the auto-categorization.'
+                                    : 'Undid $restored auto-categorization${restored == 1 ? '' : 's'}.',
+                              ),
+                            ),
+                          );
+                        },
+                      ),
               ),
             );
           },
         ),
       );
     } catch (e) {
-      if (mounted) {
-        setState(() => _isAnalyzing = false);
+      if (mounted && context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Auto-categorization failed: $e')),
         );
       }
+    } finally {
+      if (mounted) setState(() => _isAnalyzing = false);
     }
   }
 }
 
-class _AiBatchCategorizeSheet extends StatelessWidget {
+class _AiBatchCategorizeSheet extends StatefulWidget {
   final List<AiCategorySuggestion> suggestions;
-  final VoidCallback onApplyAll;
+  final Future<void> Function() onApplyAll;
 
   const _AiBatchCategorizeSheet({
     required this.suggestions,
@@ -243,7 +317,26 @@ class _AiBatchCategorizeSheet extends StatelessWidget {
   });
 
   @override
+  State<_AiBatchCategorizeSheet> createState() =>
+      _AiBatchCategorizeSheetState();
+}
+
+class _AiBatchCategorizeSheetState extends State<_AiBatchCategorizeSheet> {
+  bool _applying = false;
+
+  Future<void> _applyAll() async {
+    if (_applying) return;
+    setState(() => _applying = true);
+    try {
+      await widget.onApplyAll();
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final suggestions = widget.suggestions;
     final theme = Theme.of(context);
     final scheme = SchemeTheme.of(context);
     final highConfidenceCount = suggestions.where((s) => s.confidence == AiConfidence.high).length;
@@ -339,14 +432,28 @@ class _AiBatchCategorizeSheet extends StatelessWidget {
             width: double.infinity,
             height: 48,
             child: ElevatedButton.icon(
-              onPressed: onApplyAll,
+              onPressed: _applying
+                  ? null
+                  : () async {
+                      await _applyAll();
+                    },
               style: ElevatedButton.styleFrom(
                 backgroundColor: scheme.ctaFill,
                 foregroundColor: scheme.ctaText,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              icon: const Icon(Icons.check_circle_outline, size: 18),
-              label: Text('Apply All (${suggestions.length} Transactions)'),
+              icon: _applying
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.check_circle_outline, size: 18),
+              label: Text(
+                _applying
+                    ? 'Applying...'
+                    : 'Apply All (${suggestions.length} Transactions)',
+              ),
             ),
           ),
         ],
@@ -373,7 +480,7 @@ class _PendingTile extends ConsumerWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppRadius.mdAll,
         side: BorderSide(color: scheme.border),
       ),
       child: Padding(
@@ -463,33 +570,40 @@ class _PendingTile extends ConsumerWidget {
                     (cat) {
                       final catColor = scheme.categoryColors[cat.index];
                       return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: () => _categorize(context, ref, cat),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            color: catColor.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: catColor.withValues(alpha: 0.4),
+                        child: AppTapTarget(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
                             ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(cat.icon, size: 14, color: catColor),
-                              const SizedBox(width: 5),
-                              Text(
-                                cat.displayName,
-                                style: TextStyle(
-                                  color: catColor,
-                                  fontSize: AppType.caption,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            decoration: BoxDecoration(
+                              color: catColor.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: catColor.withValues(alpha: 0.4),
                               ),
-                            ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(cat.icon, size: 14, color: catColor),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    cat.displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: catColor,
+                                      fontSize: AppType.caption,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       );
@@ -512,11 +626,34 @@ class _PendingTile extends ConsumerWidget {
     final expenses = ref.read(expenseProvider.notifier);
     final merchants = ref.read(merchantNotifierProvider.notifier);
     try {
-      await expenses.categorizeExpense(expense.id, cat);
-      await merchants.correctMerchant(expense.title, cat);
+      final saved = await expenses.categorizeExpense(expense.id, cat);
+      if (!saved) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              '${expense.title} no longer exists. Nothing was saved.',
+            ),
+          ),
+        );
+        return;
+      }
     } catch (_) {
       messenger.showSnackBar(
         SnackBar(content: Text('Could not save ${expense.title}. Check your entries and try again.')),
+      );
+      return;
+    }
+    // The expense is saved and has left the list, so a merchant-memory
+    // failure must not claim the whole save failed.
+    try {
+      await merchants.correctMerchant(expense.title, cat);
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '${expense.title} -> ${cat.displayName}. Expense saved, but the merchant rule could not be updated.',
+          ),
+        ),
       );
       return;
     }

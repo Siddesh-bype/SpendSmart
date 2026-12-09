@@ -83,10 +83,12 @@ class SpendingPulseCard extends StatelessWidget {
               children: [
                 Icon(Icons.insights_rounded, size: 18, color: scheme.primary),
                 const SizedBox(width: AppSpacing.sm),
-                Text(
-                  'Spending pulse',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: scheme.ink,
+                Expanded(
+                  child: Text(
+                    'Spending pulse',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: scheme.ink,
+                    ),
                   ),
                 ),
               ],
@@ -128,20 +130,23 @@ class SpendingPulseCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Text(
-                    'On track for ',
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  MoneyText(
-                    projection.amount,
-                    currency: currency,
-                    size: AppType.body,
-                    weight: FontWeight.w700,
-                    color: color,
-                  ),
-                ],
+              // One sentence, so it wraps as a paragraph; a Row of the label
+              // and the amount could only overflow at large text scales.
+              Text.rich(
+                TextSpan(
+                  children: [
+                    const TextSpan(text: 'On track for '),
+                    TextSpan(
+                      text: formatMoney(projection.amount, currency: currency),
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: AppType.tabular,
+                      ),
+                    ),
+                  ],
+                ),
+                style: theme.textTheme.bodyMedium,
               ),
               Text(
                 overBudget
@@ -213,19 +218,21 @@ class SpendingPulseCard extends StatelessWidget {
         onReviewPending();
       },
       borderRadius: AppRadius.smAll,
-      child: Row(
-        children: [
-          Icon(Icons.label_outline_rounded, size: 18, color: scheme.primary),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              '$pendingCount transaction${pendingCount == 1 ? '' : 's'} '
-              'need${pendingCount == 1 ? 's' : ''} a category',
-              style: theme.textTheme.bodyMedium,
+      child: AppTapTarget(
+        child: Row(
+          children: [
+            Icon(Icons.label_outline_rounded, size: 18, color: scheme.primary),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                '$pendingCount transaction${pendingCount == 1 ? '' : 's'} '
+                'need${pendingCount == 1 ? 's' : ''} a category',
+                style: theme.textTheme.bodyMedium,
+              ),
             ),
-          ),
-          Icon(Icons.chevron_right_rounded, size: 18, color: scheme.muted),
-        ],
+            Icon(Icons.chevron_right_rounded, size: 18, color: scheme.muted),
+          ],
+        ),
       ),
     );
   }

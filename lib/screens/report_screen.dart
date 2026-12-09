@@ -60,6 +60,20 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       configuration,
       catalog: catalog,
     );
+    // Uncategorized expenses in the selected range that the current
+    // configuration leaves out: only "All categories" with the
+    // include-uncategorized switch off excludes them from the report.
+    final excludedUncategorizedCount =
+        _category == null &&
+            _customCategoryId == null &&
+            !_includeUncategorized
+        ? expenses
+              .where(
+                (expense) =>
+                    expense.isUncategorized && _range.contains(expense.date),
+              )
+              .length
+        : 0;
     final scheme = SchemeTheme.of(context);
 
     return Scaffold(
@@ -141,6 +155,18 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
             value: _includeUncategorized,
             onChanged: (value) => setState(() => _includeUncategorized = value),
           ),
+          if (excludedUncategorizedCount > 0) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                '$excludedUncategorizedCount uncategorized not included',
+                style: TextStyle(
+                  color: scheme.muted,
+                  fontSize: AppType.caption,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 8),
           DropdownButtonFormField<ReportSortOrder>(
             isExpanded: true,
@@ -277,11 +303,17 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
         style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
       ),
       const SizedBox(height: 4),
-      Text(
-        value,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.bold),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(
+          value,
+          maxLines: 1,
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontFeatures: AppType.tabular,
+          ),
+        ),
       ),
     ],
   );

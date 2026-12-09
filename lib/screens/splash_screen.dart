@@ -21,6 +21,8 @@ class _SplashScreenState extends State<SplashScreen>
   late Animation<double> _fade;
   bool _reduceMotion = false;
   bool _motionPreferenceResolved = false;
+  bool _failed = false;
+  bool _retrying = false;
 
   @override
   void initState() {
@@ -62,14 +64,27 @@ class _SplashScreenState extends State<SplashScreen>
 
   Future<void> _navigate() async {
     final container = ProviderScope.containerOf(context, listen: false);
-    final storageInit = container.read(storageServiceProvider).init();
-    final minimumSplash = Future<void>.delayed(
-      _reduceMotion ? Duration.zero : const Duration(milliseconds: 700),
-    );
-    await Future.wait([storageInit, minimumSplash]);
+    late final bool onboardingDone;
+    try {
+      final storageInit = container.read(storageServiceProvider).init();
+      final minimumSplash = Future<void>.delayed(
+        AppMotion.duration(context, const Duration(milliseconds: 700)),
+      );
+      await Future.wait([storageInit, minimumSplash]);
+      if (!mounted) return;
+      onboardingDone = container.read(appSettingsProvider).onboardingDone;
+    } catch (_) {
+      // Without this the app would hang on the splash forever when the
+      // stored data cannot be opened.
+      if (!mounted) return;
+      setState(() {
+        _failed = true;
+        _retrying = false;
+      });
+      return;
+    }
 
     if (!mounted) return;
-    final settings = container.read(appSettingsProvider);
     final routeDuration = AppMotion.duration(
       context,
       const Duration(milliseconds: 220),
@@ -78,13 +93,22 @@ class _SplashScreenState extends State<SplashScreen>
       PageRouteBuilder(
         transitionDuration: routeDuration,
         reverseTransitionDuration: routeDuration,
-        pageBuilder: (_, _, _) => settings.onboardingDone
+        pageBuilder: (_, _, _) => onboardingDone
             ? const MainScaffold()
             : const OnboardingScreen(),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
       ),
     );
+  }
+
+  Future<void> _retry() async {
+    if (_retrying) return;
+    setState(() {
+      _failed = false;
+      _retrying = true;
+    });
+    await _navigate();
   }
 
   @override
@@ -107,36 +131,75 @@ class _SplashScreenState extends State<SplashScreen>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(28),
-                    boxShadow: [
-                      BoxShadow(
-                        color: scheme.primary.withValues(alpha: 0.5),
-                        blurRadius: 32,
-                        spreadRadius: 4,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
+                if (_failed) ...[
+                  Icon(Icons.error_outline, size: 72, color: scheme.error),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Could not open your data',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(28),
-                    child: Image.asset(
-                      'assets/images/logo.png',
-                      width: 110,
-                      height: 110,
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 32),
+                    child: Text(
+                      'SpendSmart could not load your stored data. '
+                      'Try again.',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: scheme.muted,
+                      ),
+                      textAlign: TextAlign.center,
                     ),
                   ),
-                ),
-                const SizedBox(height: 24),
-                Text('SpendSmart', style: theme.textTheme.displayMedium),
-                const SizedBox(height: 8),
-                Text(
-                  'Your personal expense tracker',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: scheme.muted,
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _retrying
+                        ? null
+                        : () async {
+                            await _retry();
+                          },
+                    child: _retrying
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Retry'),
                   ),
-                ),
+                ] else ...[
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(28),
+                      boxShadow: [
+                        BoxShadow(
+                          color: scheme.primary.withValues(alpha: 0.5),
+                          blurRadius: 32,
+                          spreadRadius: 4,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(28),
+                      child: Image.asset(
+                        'assets/images/logo.png',
+                        width: 110,
+                        height: 110,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                  Text('SpendSmart', style: theme.textTheme.displayMedium),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Your personal expense tracker',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: scheme.muted,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

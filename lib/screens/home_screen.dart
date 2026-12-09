@@ -22,7 +22,9 @@ import '../widgets/spending_pulse_card.dart';
 import '../widgets/stat_chip.dart';
 import '../utils/theme.dart';
 import '../utils/design.dart';
+import '../utils/constants.dart';
 import '../utils/financial_period.dart';
+import '../utils/date_extension.dart';
 import 'pending_screen.dart';
 import 'lending_screen.dart';
 import 'transactions_screen.dart';
@@ -48,8 +50,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Null means "no day filter"; tapping the selected day again clears it.
   DateTime? _selectedDay;
 
-  static bool _isSameDay(DateTime a, DateTime? b) =>
-      b != null && a.year == b.year && a.month == b.month && a.day == b.day;
   Future<void> _handleDelete(Expense expense) async {
     HapticFeedback.mediumImpact();
     final messenger = ScaffoldMessenger.of(context);
@@ -102,6 +102,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -136,12 +138,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .where((i) => period.contains(i.date))
         .fold(0.0, (s, i) => s + i.amount);
 
-    // Use income-based net if income is tracked, else fall back to budget-based savings
+    // Income-based net if income is tracked, else what is left of the budget.
+    // Neither means there is no figure to show: a bare `0 - spent` would be
+    // presented as "Savings" and read as real money the user never had.
     final hasIncome = monthlyIncome > 0;
+    final hasBudget = settings.monthlyBudget > 0;
     final netBalance = hasIncome
         ? monthlyIncome - totalSpent
         : settings.monthlyBudget - totalSpent;
-    final netLabel = hasIncome ? 'Net Balance' : 'Savings';
+    final netLabel = hasIncome ? 'Net Balance' : 'Budget left';
 
     // Daily budget remaining
     final daysLeft = period.daysRemaining(now);
@@ -154,7 +159,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ? expenses.where((e) => !e.isUncategorized).take(5).toList()
         : expenses
               .where(
-                (e) => !e.isUncategorized && _isSameDay(e.date, _selectedDay),
+                (e) => !e.isUncategorized && isSameDay(e.date, _selectedDay!),
               )
               .toList();
 
@@ -200,25 +205,40 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                // The brand and the actions are independent blocks: at large
+                // text scales they cannot share a line, so the actions wrap
+                // under the brand instead of overflowing.
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
                   children: [
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           period.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: AppType.label,
                             color: scheme.muted,
                           ),
                         ),
-                        Text(
-                          'SpendSmart',
-                          style: TextStyle(
-                            fontSize: AppType.title,
-                            fontWeight: FontWeight.bold,
-                            color: scheme.ink,
+                        // 'SpendSmart' is one unbreakable word; scale it down
+                        // rather than let it break mid-word.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'SpendSmart',
+                            maxLines: 1,
+                            style: TextStyle(
+                              fontSize: AppType.title,
+                              fontWeight: FontWeight.bold,
+                              color: scheme.ink,
+                            ),
                           ),
                         ),
                       ],
@@ -331,7 +351,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   padding: const EdgeInsets.all(AppSpacing.xl),
                   decoration: BoxDecoration(
                     color: scheme.surface,
-                    borderRadius: BorderRadius.circular(18),
+                    borderRadius: AppRadius.lgAll,
                     border: Border.all(color: scheme.border),
                   ),
                   child: Column(
@@ -368,46 +388,71 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
-                                Text(
-                                  netLabel,
-                                  style: TextStyle(
-                                    color: scheme.muted,
-                                    fontSize: AppType.label,
+                                if (hasIncome || hasBudget) ...[
+                                  Text(
+                                    netLabel,
+                                    style: TextStyle(
+                                      color: scheme.muted,
+                                      fontSize: AppType.label,
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(height: 4),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color:
-                                        (netBalance >= 0
-                                                ? scheme.success
-                                                : scheme.error)
-                                            .withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(
+                                  const SizedBox(height: 4),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
                                       color:
                                           (netBalance >= 0
                                                   ? scheme.success
                                                   : scheme.error)
-                                              .withValues(alpha: 0.5),
+                                              .withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color:
+                                            (netBalance >= 0
+                                                    ? scheme.success
+                                                    : scheme.error)
+                                                .withValues(alpha: 0.5),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '${netBalance < 0 ? '-' : ''}${settings.currency}${NumberFormat('#,##0').format(netBalance.abs())}',
+                                      style: TextStyle(
+                                        color: netBalance >= 0
+                                            ? scheme.success
+                                            : scheme.error,
+                                        fontSize: AppType.headline,
+                                        fontWeight: FontWeight.bold,
+                                        fontFeatures: AppType.tabular,
+                                      ),
                                     ),
                                   ),
-                                  child: Text(
-                                    '${netBalance < 0 ? '-' : ''}${settings.currency}${NumberFormat('#,##0').format(netBalance.abs())}',
-                                    style: TextStyle(
-                                      color: netBalance >= 0
-                                          ? scheme.success
-                                          : scheme.error,
-                                      fontSize: AppType.headline,
-                                      fontWeight: FontWeight.bold,
-                                      fontFeatures: AppType.tabular,
-                                    ),
+                                ] else
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        noBudgetLabel,
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(
+                                          color: scheme.muted,
+                                          fontSize: AppType.caption,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Add a budget or income to see your balance',
+                                        textAlign: TextAlign.right,
+                                        style: TextStyle(
+                                          color: scheme.muted,
+                                          fontSize: AppType.caption,
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ),
                               ],
                             ),
                           ),
@@ -425,8 +470,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 1.0,
                               ),
                             ),
-                            duration: const Duration(milliseconds: 1200),
-                            curve: Curves.easeOutExpo,
+                            duration: AppMotion.duration(
+                              context,
+                              const Duration(milliseconds: 1200),
+                            ),
+                            curve: AppMotion.curve(context, Curves.easeOutExpo),
                             builder: (context, val, _) =>
                                 LinearProgressIndicator(
                                   value: val,
@@ -440,44 +488,45 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                         const SizedBox(height: 16),
                       ],
-                      Row(
-                        children: [
-                          Expanded(
-                            child: StatChip(
-                              label: 'Budget',
-                              value: formatMoney(
-                                settings.monthlyBudget,
-                                currency: settings.currency,
-                              ),
-                            ),
-                          ),
-                          if (hasIncome) ...[
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: StatChip(
-                                label: 'Income',
-                                value: formatMoney(
-                                  monthlyIncome,
-                                  currency: settings.currency,
+                      if (hasBudget || hasIncome)
+                        Row(
+                          children: [
+                            if (hasBudget)
+                              Expanded(
+                                child: StatChip(
+                                  label: 'Budget',
+                                  value: formatMoney(
+                                    settings.monthlyBudget,
+                                    currency: settings.currency,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                          if (settings.monthlyBudget > 0 &&
-                              dailyLeft.isFinite) ...[
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: StatChip(
-                                label: 'Daily left',
-                                value: formatMoney(
-                                  dailyLeft,
-                                  currency: settings.currency,
+                            if (hasIncome) ...[
+                              if (hasBudget) const SizedBox(width: 8),
+                              Expanded(
+                                child: StatChip(
+                                  label: 'Income',
+                                  value: formatMoney(
+                                    monthlyIncome,
+                                    currency: settings.currency,
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
+                            if (hasBudget && dailyLeft.isFinite) ...[
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: StatChip(
+                                  label: 'Daily left',
+                                  value: formatMoney(
+                                    dailyLeft,
+                                    currency: settings.currency,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
-                      ),
+                        ),
                     ],
                   ),
                 ),
@@ -508,20 +557,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                           );
                         },
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.add_rounded, color: scheme.ctaText),
-                            const SizedBox(width: 8),
-                            Text(
-                              'Add Expense',
-                              style: TextStyle(
-                                color: scheme.ctaText,
-                                fontSize: AppType.body,
-                                fontWeight: FontWeight.bold,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.add_rounded, color: scheme.ctaText),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Add Expense',
+                                style: TextStyle(
+                                  color: scheme.ctaText,
+                                  fontSize: AppType.body,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -691,7 +743,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         goals: dailyGoals,
                         onDaySelected: (day) {
                           setState(
-                            () => _selectedDay = _isSameDay(day, _selectedDay)
+                            () => _selectedDay =
+                                _selectedDay != null &&
+                                    isSameDay(day, _selectedDay!)
                                 ? null
                                 : day,
                           );
@@ -702,7 +756,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               day: day,
                               currency: settings.currency,
                               expenses: monthlyExpenses
-                                  .where((e) => _isSameDay(e.date, day))
+                                  .where((e) => isSameDay(e.date, day))
                                   .toList(),
                             ),
                           );
@@ -875,7 +929,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           color: scheme.surface,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppRadius.mdAll,
           border: Border.all(color: scheme.border),
         ),
         child: Column(
@@ -883,7 +937,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ...topCats.take(4).map((e) {
               final resolved = catalog.resolveKey(e.key)!;
               final spent = e.value;
-              final catColor = resolved.color;
+              final catColor = resolved.themeColor(scheme);
               final budget = budgets.firstWhere(
                 (b) => b.customCategoryId == e.key.customCategoryId &&
                     (b.customCategoryId != null || b.category == e.key.builtIn),
@@ -902,39 +956,52 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: catColor.withValues(alpha: 0.15),
-                                shape: BoxShape.circle,
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: catColor.withValues(alpha: 0.15),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  resolved.icon,
+                                  size: 16,
+                                  color: catColor,
+                                ),
                               ),
-                               child: Icon(
-                                 resolved.icon,
-                                 size: 16,
-                                 color: catColor,
-                               ),
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                               resolved.label,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                color: scheme.ink,
+                              const SizedBox(width: 12),
+                              Flexible(
+                                child: Text(
+                                  resolved.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: scheme.ink,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                        Text(
-                          hasBudget
-                              ? '$currency${NumberFormat('#,##0').format(spent)} / $currency${NumberFormat('#,##0').format(limit)}'
-                              : '$currency${NumberFormat('#,##0').format(spent)}',
-                          style: TextStyle(
-                            fontSize: AppType.label,
-                            color: scheme.muted,
+                        const SizedBox(width: AppSpacing.sm),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerRight,
+                            child: Text(
+                              hasBudget
+                                  ? '$currency${NumberFormat('#,##0').format(spent)} / $currency${NumberFormat('#,##0').format(limit)}'
+                                  : '$currency${NumberFormat('#,##0').format(spent)}',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: AppType.label,
+                                color: scheme.muted,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -947,8 +1014,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         borderRadius: BorderRadius.circular(6),
                         child: TweenAnimationBuilder<double>(
                           tween: Tween<double>(begin: 0, end: pct),
-                          duration: const Duration(milliseconds: 1000),
-                          curve: Curves.easeOutExpo,
+                          duration: AppMotion.duration(
+                            context,
+                            const Duration(milliseconds: 1000),
+                          ),
+                          curve: AppMotion.curve(context, Curves.easeOutExpo),
                           builder: (context, val, _) => LinearProgressIndicator(
                             value: val,
                             backgroundColor: scheme.tint,

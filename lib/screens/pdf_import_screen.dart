@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:intl/intl.dart';
 import '../services/pdf_import_service.dart';
+import '../services/expense_category_resolver.dart';
 import '../providers/expense_provider.dart';
+import '../providers/expense_category_provider.dart';
 import '../providers/app_settings_provider.dart';
 import '../providers/service_provider.dart';
 import '../models/expense.dart';
@@ -14,8 +16,43 @@ import '../utils/design.dart';
 import '../utils/date_extension.dart';
 import '../widgets/empty_state.dart';
 
+/// Supplies the file a pick produced, or null when the user cancelled.
+/// Production uses the platform picker; tests inject a fake so the review
+/// flow can be driven without a platform channel.
+typedef PdfImportFilePicker = Future<FilePickerResult?> Function();
+
+/// Returns a copy of [expense] categorised as the user picked in the review
+/// list. A built-in pick clears any custom category id; a custom pick keeps
+/// the [Category.other] fallback with its id stored (the same shape the rest
+/// of the app writes). Either way the row is no longer uncategorized,
+/// because the user has now chosen its category.
+Expense expenseWithPickedCategory(
+  Expense expense,
+  ResolvedExpenseCategory picked,
+) {
+  return expense.copyWith(
+    category: picked.builtInCategory ?? Category.other,
+    customCategoryId: picked.customCategoryId,
+    clearCustomCategory: picked.customCategoryId == null,
+    isUncategorized: false,
+  );
+}
+
 class PdfImportScreen extends ConsumerStatefulWidget {
-  const PdfImportScreen({super.key});
+  /// [initialParsed] and [initialUnreadableCount] seed the review list and
+  /// [filePicker] replaces the platform picker. Production navigation omits
+  /// all three; the seams let widget tests drive the review without a
+  /// platform file picker.
+  const PdfImportScreen({
+    super.key,
+    this.initialParsed = const [],
+    this.initialUnreadableCount = 0,
+    this.filePicker,
+  });
+
+  final List<Expense> initialParsed;
+  final int initialUnreadableCount;
+  final PdfImportFilePicker? filePicker;
 
   @override
   ConsumerState<PdfImportScreen> createState() => _PdfImportScreenState();
@@ -24,82 +61,173 @@ class PdfImportScreen extends ConsumerStatefulWidget {
 class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
   bool _loading = false;
   bool _importing = false;
+  bool _picking = false;
   List<Expense> _parsed = [];
   Set<String> _selected = {};
+  int _unreadableCount = 0;
   String? _fileName;
   String? _error;
 
+  @override
+  void initState() {
+    super.initState();
+    _parsed = List.of(widget.initialParsed);
+    _selected = _parsed.map((e) => e.id).toSet();
+    _unreadableCount = widget.initialUnreadableCount;
+  }
+
+  /// Reports a failed pick or parse. With a review on screen the failure is
+  /// a snackbar and the review stays; with nothing parsed yet it is the
+  /// empty state's inline error, as before.
+  void _showPickError(String message) {
+    if (!mounted) return;
+    if (_parsed.isNotEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    } else {
+      setState(() => _error = message);
+    }
+  }
+
   Future<void> _pickAndParse() async {
+    if (_picking) return;
+    _picking = true;
     // Captured before the picker await — ref is unsafe once this State is gone.
     final memoryLookup = ref
         .read(storageServiceProvider)
         .lookupMerchantCategory;
-    setState(() {
-      _loading = true;
-      _error = null;
-      _parsed = [];
-      _selected = {};
-    });
 
     try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['pdf'],
-        allowMultiple: false,
-      );
+      // The picker runs first, before any state is cleared: cancelling it
+      // must leave the current review (rows and selection) untouched.
+      final pickFiles = widget.filePicker;
+      final result = pickFiles != null
+          ? await pickFiles()
+          : await FilePicker.platform.pickFiles(
+              type: FileType.custom,
+              allowedExtensions: ['pdf'],
+              allowMultiple: false,
+            );
 
       if (result == null || result.files.isEmpty) {
-        if (mounted) setState(() => _loading = false);
-        return;
+        return; // Cancelled: keep the existing review exactly as it was.
       }
 
       final picked = result.files.single;
       final path = picked.path;
       if (path == null || path.isEmpty) {
-        if (mounted) {
-          setState(() {
-            _loading = false;
-            _error = 'Could not read the selected PDF.';
-          });
-        }
+        _showPickError('Could not read the selected PDF.');
         return;
       }
       if (picked.size > PdfImportService.maxPdfBytes) {
-        if (mounted) {
-          setState(() {
-            _loading = false;
-            _error = 'PDF is too large. Choose a file under 10 MB.';
-          });
-        }
+        _showPickError('PDF is too large. Choose a file under 10 MB.');
         return;
       }
 
-      final file = File(path);
-      _fileName = picked.name;
-      final parsed = await PdfImportService.parseBankStatement(
-        file,
-        memoryLookup: memoryLookup,
-      );
+      // A file was picked. The parsed rows and selection are replaced only
+      // after the new parse succeeds, so a failure below leaves the review
+      // the user already had intact.
+      if (mounted) setState(() => _loading = true);
+
+      final PdfParseResult parsedResult;
+      try {
+        parsedResult = await PdfImportService.parseBankStatementWithReport(
+          File(path),
+          memoryLookup: memoryLookup,
+        );
+      } catch (_) {
+        if (!mounted) return;
+        setState(() => _loading = false);
+        _showPickError(
+          'Failed to read this PDF. Try a text-based bank statement.',
+        );
+        return;
+      }
+
       if (!mounted) return;
       setState(() {
-        _parsed = parsed;
-        _selected = parsed.map((e) => e.id).toSet();
+        _fileName = picked.name;
+        _parsed = parsedResult.expenses;
+        _unreadableCount = parsedResult.unreadableCount;
+        _selected = parsedResult.expenses.map((e) => e.id).toSet();
         _loading = false;
-        if (parsed.isEmpty) {
-          _error =
-              'No transactions found in this PDF. Make sure it\'s a bank statement with debit transactions.';
-        }
+        _error = parsedResult.expenses.isEmpty
+            ? 'No transactions found in this PDF. Make sure it\'s a bank statement with debit transactions.'
+            : null;
       });
     } catch (_) {
+      // The picker itself failed (or an injected picker threw).
       if (!mounted) return;
-      setState(() {
-        _loading = false;
-        _error = 'Failed to read this PDF. Try a text-based bank statement.';
-      });
+      setState(() => _loading = false);
+      _showPickError(
+        'Failed to read this PDF. Try a text-based bank statement.',
+      );
+    } finally {
+      _picking = false;
     }
   }
 
+  Future<void> _showCategoryPicker(Expense expense) async {
+    final catalog = ref.read(expenseCategoryCatalogProvider);
+    final currentKey = catalog.keyOf(expense);
+    final picked = await showModalBottomSheet<ResolvedExpenseCategory>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                'Choose category',
+                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(sheetContext).size.height * 0.6,
+              ),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final category in catalog.selectableCategories)
+                    ListTile(
+                      leading: Icon(
+                        category.icon,
+                        color: category.themeColor(
+                          SchemeTheme.of(sheetContext),
+                        ),
+                      ),
+                      title: Text(category.label),
+                      trailing: category.key == currentKey
+                          ? Icon(
+                              Icons.check,
+                              color: SchemeTheme.of(sheetContext).primary,
+                            )
+                          : null,
+                      onTap: () => Navigator.pop(sheetContext, category),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      final index = _parsed.indexWhere((e) => e.id == expense.id);
+      if (index < 0) return;
+      _parsed[index] = expenseWithPickedCategory(_parsed[index], picked);
+    });
+  }
+
   Future<void> _importSelected() async {
+    if (_importing) return;
     setState(() => _importing = true);
     final toImport = _parsed.where((e) => _selected.contains(e.id)).toList();
     int inserted;
@@ -123,6 +251,7 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
       _importing = false;
       _parsed = [];
       _selected = {};
+      _unreadableCount = 0;
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -201,18 +330,20 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                     minimumSize: const Size.fromHeight(48),
                     backgroundColor: scheme.ctaFill,
                     foregroundColor: scheme.ctaText,
-                    disabledBackgroundColor: scheme.border,
+                    disabledBackgroundColor: scheme.tint,
+                    disabledForegroundColor: scheme.muted,
                     shape: RoundedRectangleBorder(
                       borderRadius: AppRadius.mdAll,
                     ),
                   ),
-                  onPressed: _selected.isEmpty ? null : _importSelected,
+                  onPressed: (_selected.isEmpty || _importing)
+                      ? null
+                      : _importSelected,
                   child: Text(
                     'Import ${_selected.length} Transaction${_selected.length != 1 ? 's' : ''}',
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: AppType.headline,
                       fontWeight: FontWeight.bold,
-                      color: scheme.ctaText,
                     ),
                   ),
                 ),
@@ -304,6 +435,7 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
   Widget _buildTransactionList(SchemeTheme scheme) {
     final byMonth = <String, List<Expense>>{};
     final currency = ref.read(appSettingsProvider).currency;
+    final catalog = ref.watch(expenseCategoryCatalogProvider);
     for (final e in _parsed) {
       final key = DateFormat('MMMM yyyy').format(e.date);
       byMonth.putIfAbsent(key, () => []).add(e);
@@ -342,6 +474,14 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                         fontSize: AppType.caption,
                       ),
                     ),
+                    if (_unreadableCount > 0)
+                      Text(
+                        '$_unreadableCount line${_unreadableCount == 1 ? '' : 's'} could not be read.',
+                        style: TextStyle(
+                          color: scheme.warning,
+                          fontSize: AppType.caption,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -390,8 +530,10 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                       ],
                     ),
                   ),
-                  ...txns.map(
-                    (e) => CheckboxListTile(
+                  ...txns.map((e) {
+                    final resolved = catalog.resolve(e);
+                    final catColor = resolved.themeColor(scheme);
+                    return CheckboxListTile(
                       value: _selected.contains(e.id),
                       onChanged: (v) => setState(() {
                         if (v == true) {
@@ -409,14 +551,13 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                             width: 32,
                             height: 32,
                             decoration: BoxDecoration(
-                              color: scheme.categoryColors[e.category.index]
-                                  .withValues(alpha: 0.12),
+                              color: catColor.withValues(alpha: 0.12),
                               shape: BoxShape.circle,
                             ),
                             child: Icon(
-                              e.category.icon,
+                              resolved.icon,
                               size: 16,
-                              color: scheme.categoryColors[e.category.index],
+                              color: catColor,
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -444,22 +585,40 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: scheme.categoryColors[e.category.index]
-                                    .withValues(alpha: 0.1),
+                            Semantics(
+                              button: true,
+                              label: 'Change category for ${e.title}',
+                              child: InkWell(
                                 borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                e.category.displayName,
-                                style: TextStyle(
-                                  fontSize: AppType.micro,
-                                  color:
-                                      scheme.categoryColors[e.category.index],
+                                onTap: () => _showCategoryPicker(e),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: catColor.withValues(
+                                      alpha: 0.1,
+                                    ),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        resolved.label,
+                                        style: TextStyle(
+                                          fontSize: AppType.micro,
+                                          color: catColor,
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.arrow_drop_down,
+                                        size: 16,
+                                        color: catColor,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -473,8 +632,8 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                           color: scheme.error,
                         ),
                       ),
-                    ),
-                  ),
+                    );
+                  }),
                 ],
               );
             },

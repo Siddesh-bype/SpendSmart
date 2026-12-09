@@ -6,9 +6,11 @@ import 'package:intl/intl.dart';
 import '../models/expense.dart';
 import '../providers/daily_goal_provider.dart';
 import '../providers/expense_category_provider.dart';
+import '../providers/expense_provider.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
+import 'edit_expense_sheet.dart';
 import 'money_text.dart';
 
 /// What happened on one day, and the limit set for it.
@@ -97,7 +99,27 @@ class _DayDetailSheetState extends ConsumerState<DayDetailSheet> {
     final catalog = ref.watch(expenseCategoryCatalogProvider);
     final goal = goals[DailyGoalNotifier.keyFor(widget.day)];
 
-    final spent = widget.expenses.fold(0.0, (sum, e) => sum + e.amount);
+    // Rows refresh from the provider, not the caller's snapshot, or an edit
+    // made in the sheet below would leave stale amounts here until reopened.
+    // The caller (Home) hands in a narrower list than "all expenses that
+    // day" — current-period, categorized only — so keep exactly those
+    // expense ids and swap each snapshot for its live row, dropping a row
+    // whose edit moved it off this day. A missing id means deleted, except
+    // when the provider holds nothing at all (sheet pumped directly in a
+    // test harness), where the snapshot is the only source.
+    final allExpenses = ref.watch(expenseProvider);
+    final byId = {for (final expense in allExpenses) expense.id: expense};
+    final dayExpenses = <Expense>[];
+    for (final snapshot in widget.expenses) {
+      final live = byId[snapshot.id];
+      if (live != null) {
+        if (DateUtils.isSameDay(live.date, widget.day)) dayExpenses.add(live);
+      } else if (allExpenses.isEmpty) {
+        dayExpenses.add(snapshot);
+      }
+    }
+
+    final spent = dayExpenses.fold(0.0, (sum, e) => sum + e.amount);
     final overGoal = goal != null && spent > goal;
 
     return SafeArea(
@@ -177,7 +199,7 @@ class _DayDetailSheetState extends ConsumerState<DayDetailSheet> {
               ),
             ),
             const Divider(height: AppSpacing.xl),
-            if (widget.expenses.isEmpty)
+            if (dayExpenses.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
                 child: Text(
@@ -189,16 +211,33 @@ class _DayDetailSheetState extends ConsumerState<DayDetailSheet> {
               Flexible(
                 child: ListView.separated(
                   shrinkWrap: true,
-                  itemCount: widget.expenses.length,
+                  itemCount: dayExpenses.length,
                   separatorBuilder: (_, _) => const Divider(height: 1),
                   itemBuilder: (context, index) {
-                    final expense = widget.expenses[index];
+                    final expense = dayExpenses[index];
                     final category = catalog.resolve(expense);
                     return ListTile(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        showModalBottomSheet<void>(
+                          context: context,
+                          isScrollControlled: true,
+                          // EditExpenseSheet guards unsaved input with a
+                          // PopScope, which drag/barrier dismissal bypasses.
+                          isDismissible: false,
+                          enableDrag: false,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(20),
+                            ),
+                          ),
+                          builder: (_) => EditExpenseSheet(expense: expense),
+                        );
+                      },
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(
-                         category.icon,
-                         color: category.color,
+                        category.icon,
+                        color: category.themeColor(scheme),
                         size: 20,
                       ),
                       title: Text(

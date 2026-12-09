@@ -11,6 +11,7 @@ import '../services/expense_category_resolver.dart';
 import '../widgets/money_text.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
+import '../utils/constants.dart';
 import '../utils/financial_period.dart';
 import '../utils/validation.dart';
 
@@ -48,10 +49,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
         title: const Text('Monthly Budget'),
         actions: [
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.xs,
-              vertical: AppSpacing.sm,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
             child: Tooltip(
               message: 'Add Budget',
               child: Material(
@@ -60,28 +58,30 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 child: InkWell(
                   borderRadius: AppRadius.mdAll,
                   onTap: () => _showAddBudget(context, ref),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.add_rounded,
-                          size: 18,
-                          color: SchemeTheme.of(context).ctaText,
-                        ),
-                        const SizedBox(width: AppSpacing.xs),
-                        Text(
-                          'Add',
-                          style: TextStyle(
+                  child: AppTapTarget(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.add_rounded,
+                            size: 18,
                             color: SchemeTheme.of(context).ctaText,
-                            fontSize: AppType.body,
-                            fontWeight: FontWeight.bold,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: AppSpacing.xs),
+                          Text(
+                            'Add',
+                            style: TextStyle(
+                              color: SchemeTheme.of(context).ctaText,
+                              fontSize: AppType.body,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -213,16 +213,19 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
         ? globalMonthlyBudget
         : categoryTotal;
     final totalSpent = expenses.fold(0.0, (a, b) => a + b.amount);
-    final pct = totalBudget > 0
-        ? (totalSpent / totalBudget).clamp(0.0, 1.0)
-        : 0.0;
+    // The bar needs 0–1; the label must not also be clamped, or spending 300
+    // against a limit of 100 reads "100% used". No budget is a distinct state
+    // and must not borrow the bar's default zero either.
+    final hasBudget = totalBudget > 0;
+    final rawPct = hasBudget ? totalSpent / totalBudget : 0.0;
+    final pct = rawPct.clamp(0.0, 1.0);
     final scheme = SchemeTheme.of(context);
     return Container(
       margin: const EdgeInsets.all(AppSpacing.lg),
       padding: const EdgeInsets.all(AppSpacing.xl),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: AppRadius.lgAll,
         border: Border.all(color: scheme.border),
       ),
       child: Column(
@@ -247,50 +250,82 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'of ',
-                    style: TextStyle(
-                      color: scheme.muted,
-                      fontSize: AppType.body,
+              if (hasBudget)
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'of ',
+                          style: TextStyle(
+                            color: scheme.muted,
+                            fontSize: AppType.body,
+                          ),
+                        ),
+                        MoneyText(
+                          totalBudget,
+                          currency: currency,
+                          size: AppType.body,
+                          color: scheme.muted,
+                        ),
+                      ],
                     ),
                   ),
-                  MoneyText(
-                    totalBudget,
-                    currency: currency,
-                    size: AppType.body,
-                    color: scheme.muted,
-                  ),
-                ],
-              ),
+                ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          ClipRRect(
-            borderRadius: AppRadius.smAll,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0, end: pct),
-              duration: const Duration(milliseconds: 800),
-              curve: Curves.easeOutCubic,
-              builder: (context, val, _) => LinearProgressIndicator(
-                value: val,
-                backgroundColor: scheme.tint,
-                color: val > 0.85 ? scheme.error : scheme.primary,
-                minHeight: AppSpacing.sm,
+          if (hasBudget) ...[
+            ClipRRect(
+              borderRadius: AppRadius.smAll,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: pct),
+                duration: AppMotion.duration(
+                  context,
+                  const Duration(milliseconds: 800),
+                ),
+                curve: AppMotion.curve(context, Curves.easeOutCubic),
+                builder: (context, val, _) => LinearProgressIndicator(
+                  value: val,
+                  backgroundColor: scheme.tint,
+                  color: val > 0.85 ? scheme.error : scheme.primary,
+                  minHeight: AppSpacing.sm,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            '${(pct * 100).toStringAsFixed(0)}% used',
-            style: TextStyle(
-              color: scheme.muted,
-              fontSize: AppType.caption,
-              fontFeatures: AppType.tabular,
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  '${(rawPct * 100).toStringAsFixed(0)}% used',
+                  style: TextStyle(
+                    color: scheme.muted,
+                    fontSize: AppType.caption,
+                    fontFeatures: AppType.tabular,
+                  ),
+                ),
+                if (totalSpent > totalBudget)
+                  Text(
+                    '${formatMoney(totalSpent - totalBudget, currency: currency)} over',
+                    style: TextStyle(
+                      color: scheme.error,
+                      fontSize: AppType.caption,
+                      fontWeight: FontWeight.bold,
+                      fontFeatures: AppType.tabular,
+                    ),
+                  ),
+              ],
             ),
-          ),
+          ] else
+            Text(
+              noBudgetLabel,
+              style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
+            ),
         ],
       ),
     );
@@ -313,13 +348,13 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
     final isOverBudget = hasLimit && spent > budget.monthlyLimit;
     final theme = Theme.of(context);
     final scheme = SchemeTheme.of(context);
-    final catColor = cat.color;
+    final catColor = cat.themeColor(scheme);
 
     return Container(
       margin: const EdgeInsets.only(bottom: AppSpacing.md),
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppRadius.mdAll,
         border: Border.all(color: scheme.border),
       ),
       child: Padding(
@@ -348,7 +383,7 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                               cat.label,
+                              cat.label,
                               style: theme.textTheme.titleSmall?.copyWith(
                                 fontWeight: FontWeight.bold,
                               ),
@@ -365,10 +400,11 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                                   const SizedBox(width: 4),
                                   Text(
                                     'Over budget!',
-                                    style: theme.textTheme.labelMedium?.copyWith(
-                                      color: scheme.error,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          color: scheme.error,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                   ),
                                 ],
                               ),
@@ -380,10 +416,20 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 ),
                 IconButton(
                   icon: const Icon(Icons.edit_outlined, size: 20),
-                   tooltip: 'Edit ${cat.label} budget',
-                  constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                  tooltip: 'Edit ${cat.label} budget',
+                  constraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
                   onPressed: () =>
-                      _showAddBudget(context, ref, existing: budget),
+                      // A category with no limit must open the create form:
+                      // prefilling 0 is rejected by parsePositiveAmount.
+                      _showAddBudget(
+                        context,
+                        ref,
+                        existing: hasLimit ? budget : null,
+                        initialCategory: cat.key,
+                      ),
                 ),
               ],
             ),
@@ -402,12 +448,18 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                         color: isOverBudget ? scheme.error : null,
                       ),
                     ),
-                    MoneyText(
-                      spent,
-                      currency: currency,
-                      size: AppType.body,
-                      weight: FontWeight.w600,
-                      color: isOverBudget ? scheme.error : scheme.ink,
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: MoneyText(
+                          spent,
+                          currency: currency,
+                          size: AppType.body,
+                          weight: FontWeight.w600,
+                          color: isOverBudget ? scheme.error : scheme.ink,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -416,11 +468,17 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text('Limit: ', style: theme.textTheme.bodySmall),
-                      MoneyText(
-                        budget.monthlyLimit,
-                        currency: currency,
-                        size: AppType.label,
-                        color: scheme.muted,
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: MoneyText(
+                            budget.monthlyLimit,
+                            currency: currency,
+                            size: AppType.label,
+                            color: scheme.muted,
+                          ),
+                        ),
                       ),
                     ],
                   )
@@ -454,8 +512,11 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                 borderRadius: AppRadius.smAll,
                 child: TweenAnimationBuilder<double>(
                   tween: Tween<double>(begin: 0, end: pct),
-                  duration: const Duration(milliseconds: 800),
-                  curve: Curves.easeOutCubic,
+                  duration: AppMotion.duration(
+                    context,
+                    const Duration(milliseconds: 800),
+                  ),
+                  curve: AppMotion.curve(context, Curves.easeOutCubic),
                   builder: (context, val, _) => LinearProgressIndicator(
                     value: val,
                     backgroundColor: scheme.tint,
@@ -473,154 +534,341 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
     );
   }
 
-  void _showAddBudget(BuildContext context, WidgetRef ref, {Budget? existing}) {
+  void _showAddBudget(
+    BuildContext context,
+    WidgetRef ref, {
+    Budget? existing,
+    ExpenseCategoryKey? initialCategory,
+  }) {
     final catalog = ref.read(expenseCategoryCatalogProvider);
-    final requestedKey = existing?.customCategoryId == null
-        ? ExpenseCategoryKey.builtIn(existing?.category ?? Category.food)
-        : ExpenseCategoryKey.custom(existing!.customCategoryId!);
-    final initialKey = catalog.resolveKey(requestedKey)?.key ??
+    final requestedKey = existing != null
+        ? (existing.customCategoryId == null
+              ? ExpenseCategoryKey.builtIn(existing.category)
+              : ExpenseCategoryKey.custom(existing.customCategoryId!))
+        : (initialCategory ?? ExpenseCategoryKey.builtIn(Category.food));
+    final initialKey =
+        catalog.resolveKey(requestedKey)?.key ??
         ExpenseCategoryKey.builtIn(existing?.category ?? Category.food);
-    final catController = ValueNotifier<ExpenseCategoryKey>(initialKey);
-    final amountController = TextEditingController(
-      text: existing?.monthlyLimit.toStringAsFixed(0) ?? '',
-    );
-    final amountError = ValueNotifier<String?>(null);
     final currency = ref.read(appSettingsProvider).currency;
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) => Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
-          left: AppSpacing.xl,
-          right: AppSpacing.xl,
-          top: AppSpacing.xl,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              existing != null ? 'Edit Budget' : 'Set Budget',
-              style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+      builder: (sheetContext) => _BudgetEditorSheet(
+        existing: existing,
+        catalog: catalog,
+        initialKey: initialKey,
+        currency: currency,
+        onSaveBudget: (budget) =>
+            ref.read(budgetProvider.notifier).setBudget(budget),
+        onRemoveLimit: existing == null
+            ? null
+            : () async => _confirmRemoveBudget(
+                context,
+                ref,
+                sheetContext,
+                existing,
               ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            ValueListenableBuilder<ExpenseCategoryKey>(
-              valueListenable: catController,
-              builder: (ctx, cat, child) => DropdownButtonFormField<ExpenseCategoryKey>(
-                initialValue: cat,
-                decoration: const InputDecoration(labelText: 'Category'),
-                items: catalog.selectableCategories
-                    .map(
-                      (c) => DropdownMenuItem<ExpenseCategoryKey>(
-                        value: c.key,
-                        child: Row(
-                          children: [
-                            Icon(
-                              c.icon,
-                              color: c.color,
-                              size: 18,
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Text(c.label),
-                          ],
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) => catController.value = v!,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            ValueListenableBuilder<String?>(
-              valueListenable: amountError,
-              builder: (ctx, error, _) => TextField(
-                controller: amountController,
-                keyboardType: TextInputType.number,
-                onChanged: (v) {
-                  if (v.trim().isEmpty) {
-                    amountError.value = null;
-                  } else {
-                    amountError.value =
-                        parsePositiveAmount(v) == null
-                            ? 'Enter a valid monthly limit'
-                            : null;
-                  }
-                },
-                decoration: InputDecoration(
-                  labelText: 'Monthly Limit ($currency)',
-                  prefixText: '$currency ',
-                  errorText: error,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                backgroundColor: SchemeTheme.of(sheetContext).ctaFill,
-                foregroundColor: SchemeTheme.of(sheetContext).ctaText,
-              ),
-              onPressed: () async {
-                final amount = parsePositiveAmount(amountController.text);
-                if (amount != null) {
-                  HapticFeedback.mediumImpact();
-                  final messenger = ScaffoldMessenger.of(sheetContext);
-                  try {
-                    await ref
-                        .read(budgetProvider.notifier)
-                        .setBudget(
-                          Budget(
-                            category: catController.value.builtIn ?? Category.other,
-                            customCategoryId:
-                                catController.value.customCategoryId,
-                            monthlyLimit: amount,
-                          ),
-                        );
-                  } catch (_) {
-                    if (sheetContext.mounted) {
-                      ScaffoldMessenger.of(sheetContext).showSnackBar(
-                        const SnackBar(
-                          content: Text('Could not save the budget. Try again.'),
-                        ),
-                      );
-                    }
-                    return;
-                  }
-                  if (sheetContext.mounted) Navigator.pop(sheetContext);
-                  messenger.showSnackBar(
-                    const SnackBar(content: Text('Budget saved')),
-                  );
-                } else {
-                  amountError.value = 'Enter a valid monthly limit';
-                  // Snackbar kept as backup; the inline error is the
-                  // primary signal.
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Enter a valid monthly limit'),
-                    ),
-                  );
-                }
-              },
-              child: Text(
-                'Save Budget',
-                style: TextStyle(
-                  color: SchemeTheme.of(sheetContext).ctaText,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
+        onInvalidAmount: () => ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Enter a valid monthly limit')),
         ),
       ),
-    ).whenComplete(() {
-      amountController.dispose();
-      catController.dispose();
-      amountError.dispose();
-    });
+    );
+  }
+
+  /// Deletes the per-category budget after confirmation. The editor sheet is
+  /// only popped on success, so a failed delete keeps the limit visible.
+  Future<void> _confirmRemoveBudget(
+    BuildContext context,
+    WidgetRef ref,
+    BuildContext sheetContext,
+    Budget budget,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove limit?'),
+        content: const Text(
+          'Remove the monthly limit for this category? Spending stays '
+          'recorded; only the limit is deleted.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(budgetProvider.notifier).deleteBudget(budget);
+    } catch (_) {
+      if (sheetContext.mounted) {
+        ScaffoldMessenger.of(sheetContext).showSnackBar(
+          const SnackBar(
+            content: Text('Could not remove the budget. Try again.'),
+          ),
+        );
+      }
+      return;
+    }
+    if (sheetContext.mounted) Navigator.pop(sheetContext);
+    if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Budget removed')));
+    }
+  }
+}
+
+/// Budget editor sheet. Owns its controllers/notifiers so disposal happens
+/// in [State.dispose] after its children unmount, instead of racing the
+/// sheet's pop animation via the route future.
+class _BudgetEditorSheet extends StatefulWidget {
+  const _BudgetEditorSheet({
+    required this.existing,
+    required this.catalog,
+    required this.initialKey,
+    required this.currency,
+    required this.onSaveBudget,
+    required this.onRemoveLimit,
+    required this.onInvalidAmount,
+  });
+
+  final Budget? existing;
+  final ExpenseCategoryCatalog catalog;
+  final ExpenseCategoryKey initialKey;
+  final String currency;
+  final Future<void> Function(Budget budget) onSaveBudget;
+  final Future<void> Function()? onRemoveLimit;
+  final VoidCallback onInvalidAmount;
+
+  @override
+  State<_BudgetEditorSheet> createState() => _BudgetEditorSheetState();
+}
+
+class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
+  late final TextEditingController _amountController;
+  late final ValueNotifier<ExpenseCategoryKey> _catController;
+  late final ValueNotifier<String?> _amountError;
+  // Guards the save handler: the button's disabled state alone lags a
+  // frame behind the first tap, so a second tap could re-enter.
+  late final ValueNotifier<bool> _saving;
+
+  @override
+  void initState() {
+    super.initState();
+    _catController = ValueNotifier<ExpenseCategoryKey>(widget.initialKey);
+    _amountController = TextEditingController(
+      text: widget.existing?.monthlyLimit.toStringAsFixed(0) ?? '',
+    );
+    _amountError = ValueNotifier<String?>(null);
+    _saving = ValueNotifier<bool>(false);
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _catController.dispose();
+    _amountError.dispose();
+    _saving.dispose();
+    super.dispose();
+  }
+
+  Future<void> _handleSave() async {
+    if (_saving.value) return;
+    final amount = parsePositiveAmount(_amountController.text);
+    if (amount != null) {
+      _saving.value = true;
+      HapticFeedback.mediumImpact();
+      final messenger = ScaffoldMessenger.of(context);
+      // Rebuild from the stored record so the key and alertAt
+      // survive; a fresh Budget would orphan the old key.
+      final existing = widget.existing;
+      final toSave = existing != null
+          ? existing.copyWith(monthlyLimit: amount)
+          : Budget(
+              category: _catController.value.builtIn ?? Category.other,
+              customCategoryId: _catController.value.customCategoryId,
+              monthlyLimit: amount,
+            );
+      try {
+        await widget.onSaveBudget(toSave);
+      } catch (_) {
+        if (mounted) {
+          _saving.value = false;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not save the budget. Try again.'),
+            ),
+          );
+        }
+        return;
+      }
+      if (mounted) Navigator.pop(context);
+      messenger.showSnackBar(const SnackBar(content: Text('Budget saved')));
+    } else {
+      _amountError.value = 'Enter a valid monthly limit';
+      // Snackbar kept as backup; the inline error is the
+      // primary signal.
+      widget.onInvalidAmount();
+    }
+  }
+
+  /// Removal shares [_saving] with save so neither write can be dispatched
+  /// during the other. [_saving] is set synchronously before the first
+  /// await (the confirm dialog), closing the window where a tap batched
+  /// before the disabled rebuild could still fire.
+  Future<void> _handleRemoveLimit() async {
+    if (_saving.value) return;
+    final onRemoveLimit = widget.onRemoveLimit;
+    if (onRemoveLimit == null) return;
+    _saving.value = true;
+    try {
+      await onRemoveLimit();
+    } finally {
+      if (mounted) _saving.value = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final existing = widget.existing;
+    return Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom,
+        left: AppSpacing.xl,
+        right: AppSpacing.xl,
+        top: AppSpacing.xl,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            existing != null ? 'Edit Budget' : 'Set Budget',
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          ValueListenableBuilder<ExpenseCategoryKey>(
+            valueListenable: _catController,
+            builder: (ctx, cat, child) =>
+                DropdownButtonFormField<ExpenseCategoryKey>(
+                  initialValue: cat,
+                  decoration: const InputDecoration(labelText: 'Category'),
+                  items: widget.catalog.selectableCategories
+                      .map(
+                        (c) => DropdownMenuItem<ExpenseCategoryKey>(
+                          value: c.key,
+                          child: Row(
+                            children: [
+                              Icon(
+                                c.icon,
+                                color: c.themeColor(SchemeTheme.of(ctx)),
+                                size: 18,
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(c.label),
+                            ],
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  // A budget's category is its storage key, so changing it while
+                  // editing would leave the old record behind. Lock it instead.
+                  onChanged: existing == null
+                      ? (v) => _catController.value = v!
+                      : null,
+                ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          ValueListenableBuilder<String?>(
+            valueListenable: _amountError,
+            builder: (ctx, error, _) => TextField(
+              controller: _amountController,
+              keyboardType: TextInputType.number,
+              onChanged: (v) {
+                if (v.trim().isEmpty) {
+                  _amountError.value = null;
+                } else {
+                  _amountError.value = parsePositiveAmount(v) == null
+                      ? 'Enter a valid monthly limit'
+                      : null;
+                }
+              },
+              decoration: InputDecoration(
+                labelText: 'Monthly Limit (${widget.currency})',
+                prefixText: '${widget.currency} ',
+                errorText: error,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          ValueListenableBuilder<bool>(
+            valueListenable: _saving,
+            builder: (ctx, isSaving, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    backgroundColor: SchemeTheme.of(context).ctaFill,
+                    foregroundColor: SchemeTheme.of(context).ctaText,
+                    disabledBackgroundColor: SchemeTheme.of(context).tint,
+                    disabledForegroundColor: SchemeTheme.of(context).muted,
+                  ),
+                  // Both actions mutate the same budget row, so one in-flight
+                  // write disables the pair: a Remove tapped mid-save would
+                  // otherwise race the write and let the save path report a
+                  // budget it just deleted.
+                  onPressed: isSaving ? null : _handleSave,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isSaving) ...[
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                      ],
+                      const Text(
+                        'Save Budget',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (existing != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: SchemeTheme.of(context).error,
+                      ),
+                      onPressed: isSaving ? null : _handleRemoveLimit,
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: const Text('Remove limit'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+      ),
+    );
   }
 }

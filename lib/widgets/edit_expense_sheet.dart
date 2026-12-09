@@ -12,6 +12,7 @@ import '../utils/design.dart';
 import '../utils/date_extension.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
+import 'unsaved_changes.dart';
 
 /// Shared edit bottom sheet used by both HomeScreen and TransactionsScreen
 class EditExpenseSheet extends ConsumerStatefulWidget {
@@ -28,8 +29,13 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
   late final TextEditingController _noteCtrl;
   late Category _selectedCategory;
   String? _selectedCustomCategoryId;
+
+  /// Grid choice to restore when the custom chip is unticked.
+  Category? _categoryBeforeCustom;
   late DateTime _selectedDate;
   bool _saving = false;
+  String? _amountError;
+  String? _titleError;
 
   @override
   void initState() {
@@ -52,6 +58,19 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
     super.dispose();
   }
 
+  /// Diffs against the stored expense: the pre-filled fields are the
+  /// baseline, not input. Invalid amount text parses to null and differs.
+  bool _hasChanges() {
+    final original = widget.expense;
+    final amountText = _amountCtrl.text.replaceAll(',', '').trim();
+    if (double.tryParse(amountText) != original.amount) return true;
+    if (_titleCtrl.text.trim() != original.title) return true;
+    if (_noteCtrl.text != (original.note ?? '')) return true;
+    if (_selectedCategory != original.category) return true;
+    if (_selectedCustomCategoryId != original.customCategoryId) return true;
+    return _selectedDate != original.date;
+  }
+
   @override
   Widget build(BuildContext context) {
     final currency = ref.watch(appSettingsProvider).currency;
@@ -61,7 +80,7 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
         .watch(customCategoryProvider)
         .where((category) => !category.archived)
         .toList();
-    return Padding(
+    final sheet = Padding(
       padding: EdgeInsets.only(
         bottom: MediaQuery.of(context).viewInsets.bottom,
         left: AppSpacing.xl,
@@ -81,7 +100,11 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
                 IconButton(
                   icon: const Icon(Icons.close),
                   tooltip: 'Close',
-                  onPressed: () => Navigator.pop(context),
+                  // maybePop, not pop: the sheet is guarded, and pop would
+                  // discard typed input without asking.
+                  onPressed: _saving
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
                 ),
               ],
             ),
@@ -101,6 +124,7 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
               decoration: InputDecoration(
                 prefixText: '$currency ',
                 labelText: 'Amount',
+                errorText: _amountError,
                 border: OutlineInputBorder(borderRadius: AppRadius.mdAll),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: AppRadius.mdAll,
@@ -116,6 +140,7 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(
                 labelText: 'Merchant / Title',
+                errorText: _titleError,
                 border: OutlineInputBorder(borderRadius: AppRadius.mdAll),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: AppRadius.mdAll,
@@ -139,39 +164,60 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
             Text('Category', style: theme.textTheme.titleSmall),
             const SizedBox(height: AppSpacing.sm),
             CategoryGrid(
-               selectedCategory: _selectedCustomCategoryId == null
-                   ? _selectedCategory
-                   : null,
-               onSelect: (c) {
-                 HapticFeedback.selectionClick();
-                 setState(() {
-                   _selectedCategory = c;
-                   _selectedCustomCategoryId = null;
-                 });
-               },
-             ),
-             if (customCategories.isNotEmpty) ...[
-               const SizedBox(height: AppSpacing.sm),
-               Wrap(
-                 spacing: AppSpacing.sm,
-                 runSpacing: AppSpacing.xs,
-                 children: [
-                   for (final category in customCategories)
-                     ChoiceChip(
-                       avatar: Icon(category.icon, size: 16, color: category.color),
-                       label: Text(category.name),
-                       selected: _selectedCustomCategoryId == category.id,
-                       onSelected: (selected) {
-                         HapticFeedback.selectionClick();
-                         setState(() {
-                           _selectedCustomCategoryId = selected ? category.id : null;
-                           if (selected) _selectedCategory = Category.other;
-                         });
-                       },
-                     ),
-                 ],
-               ),
-             ],
+              selectedCategory: _selectedCustomCategoryId == null
+                  ? _selectedCategory
+                  : null,
+              onSelect: (c) {
+                HapticFeedback.selectionClick();
+                setState(() {
+                  _selectedCategory = c;
+                  _selectedCustomCategoryId = null;
+                });
+              },
+            ),
+            if (customCategories.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  for (final category in customCategories)
+                    ChoiceChip(
+                      avatar: Icon(
+                        category.icon,
+                        size: 16,
+                        color: scheme.readableOnSurface(category.color),
+                      ),
+                      label: Text(category.name),
+                      selected: _selectedCustomCategoryId == category.id,
+                      onSelected: (selected) {
+                        HapticFeedback.selectionClick();
+                        setState(() {
+                          if (selected) {
+                            // Snapshot only when entering custom mode: a
+                            // second custom chip would store the synthetic
+                            // Other instead of the user's grid choice.
+                            if (_selectedCustomCategoryId == null) {
+                              _categoryBeforeCustom = _selectedCategory;
+                            }
+                            _selectedCustomCategoryId = category.id;
+                          } else {
+                            _selectedCustomCategoryId = null;
+                            // Restore only while the grid still shows the
+                            // synthetic Other; a later grid tap must win.
+                            if (_selectedCategory == Category.other) {
+                              _selectedCategory =
+                                  _categoryBeforeCustom ?? Category.other;
+                            }
+                            _categoryBeforeCustom = null;
+                          }
+                          if (selected) _selectedCategory = Category.other;
+                        });
+                      },
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: AppSpacing.sm),
 
             // Date
@@ -220,25 +266,32 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
                       height: 22,
                       child: CircularProgressIndicator(strokeWidth: 2.5),
                     )
-                  : Text('Save Changes', style: theme.textTheme.labelLarge),
+                  : const Text('Save Changes'),
             ),
             const SizedBox(height: AppSpacing.xl),
           ],
         ),
       ),
     );
+    return UnsavedChangesGuard(
+      hasChanges: _hasChanges,
+      isBusy: () => _saving,
+      child: sheet,
+    );
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final scheme = SchemeTheme.of(context);
-    final amt = parsePositiveAmount(_amountCtrl.text);
     final title = _titleCtrl.text.trim();
-    if (amt == null || amt <= 0 || title.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please fill amount and title')),
-      );
-      return;
-    }
+    final amountError = amountErrorMessage(_amountCtrl.text);
+    setState(() {
+      _amountError = amountError;
+      _titleError = title.isEmpty ? 'Enter a merchant name' : null;
+    });
+    if (amountError != null || title.isEmpty) return;
+    // amountErrorMessage already proved this parses.
+    final amt = parsePositiveAmount(_amountCtrl.text)!;
     HapticFeedback.mediumImpact();
     setState(() => _saving = true);
     final categoryChanged =

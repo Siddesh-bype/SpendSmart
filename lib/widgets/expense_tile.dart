@@ -43,7 +43,7 @@ class ExpenseTile extends ConsumerWidget {
     final scheme = SchemeTheme.of(context);
     final hairline = theme.dividerTheme.thickness ?? 1;
     final category = catalog.resolve(expense);
-    final categoryColor = category.color;
+    final categoryColor = category.themeColor(scheme);
 
     return Stack(
       children: [
@@ -58,7 +58,7 @@ class ExpenseTile extends ConsumerWidget {
         ),
         Slidable(
           key: ValueKey(expense.id),
-          // LEFT swipe -> Edit (start)
+          // startActionPane appears on a right swipe (Edit).
           startActionPane: ActionPane(
             motion: const DrawerMotion(),
             extentRatio: 0.25,
@@ -77,16 +77,12 @@ class ExpenseTile extends ConsumerWidget {
               ),
             ],
           ),
-          // RIGHT swipe -> Delete (end)
+          // endActionPane appears on a left swipe (Delete).
+          // No DismissiblePane: a full swipe would hide the row before the
+          // fire-and-forget delete finished, and a failed delete left it gone.
           endActionPane: ActionPane(
             motion: const DrawerMotion(),
             extentRatio: 0.25,
-            dismissible: DismissiblePane(
-              onDismissed: () {
-                HapticFeedback.mediumImpact();
-                onDelete?.call();
-              },
-            ),
             children: [
               SlidableAction(
                 onPressed: (_) {
@@ -160,14 +156,22 @@ class ExpenseTile extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: AppSpacing.md),
-                    MoneyText(
-                      expense.amount,
-                      currency: cur,
-                      decimals: true,
-                      size: AppType.headline,
-                      weight: FontWeight.w700,
-                      color: scheme.ink,
-                      textAlign: TextAlign.right,
+                    // Bounded so a long amount scales down instead of
+                    // pushing the row past the screen edge.
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: MoneyText(
+                          expense.amount,
+                          currency: cur,
+                          decimals: true,
+                          size: AppType.headline,
+                          weight: FontWeight.w700,
+                          color: scheme.ink,
+                          textAlign: TextAlign.right,
+                        ),
+                      ),
                     ),
                   ],
                 ),

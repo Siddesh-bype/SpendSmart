@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../models/split_group.dart';
 import '../providers/group_provider.dart';
+import '../providers/group_expense_provider.dart';
 import '../utils/constants.dart';
 import '../utils/theme.dart';
 import '../utils/design.dart';
+import '../widgets/unsaved_changes.dart';
 
 const groupAvatarColors = AppColors.categoryColors;
 
@@ -87,6 +89,44 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
     });
   }
 
+  /// Returns the first reason this form cannot be saved, or null.
+  ///
+  /// Removing a participant who still appears in an expense would orphan that
+  /// money (the payer becomes unattributable and their share is dropped), so
+  /// it is refused until the expenses are deleted. Settled expenses count too:
+  /// settling is reversible, so a settled expense can become active again.
+  String? _validate(String name, List<Participant> validParticipants) {
+    if (name.isEmpty) return 'Please enter a group name';
+    if (validParticipants.length < 2) return 'Add at least 2 participants';
+    final participantNames = validParticipants
+        .map((participant) => participant.name.toLowerCase())
+        .toSet();
+    if (participantNames.length != validParticipants.length) {
+      return 'Participant names must be unique';
+    }
+
+    final existing = widget.existingGroup;
+    if (existing != null) {
+      final keptIds = validParticipants.map((p) => p.id).toSet();
+      final expenses = ref
+          .read(groupExpenseProvider)
+          .where((e) => e.groupId == existing.id);
+      for (final removed in existing.participants) {
+        if (keptIds.contains(removed.id)) continue;
+        final referenced = expenses.any(
+          (e) =>
+              e.paidBy == removed.id ||
+              e.shares.any((s) => s.participantId == removed.id),
+        );
+        if (referenced) {
+          final label = removed.name.trim().isEmpty ? 'Unknown' : removed.name;
+          return "Delete $label's expenses first";
+        }
+      }
+    }
+    return null;
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     final name = _nameCtrl.text.trim();
@@ -101,27 +141,11 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
         )
         .toList();
 
-    if (name.isEmpty) {
-      setState(() => _errorMessage = 'Please enter a group name');
+    final error = _validate(name, validParticipants);
+    if (error != null) {
+      setState(() => _errorMessage = error);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a group name')),
-      );
-      return;
-    }
-    if (validParticipants.length < 2) {
-      setState(() => _errorMessage = 'Add at least 2 participants');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add at least 2 participants')),
-      );
-      return;
-    }
-    final participantNames = validParticipants
-        .map((participant) => participant.name.toLowerCase())
-        .toSet();
-    if (participantNames.length != validParticipants.length) {
-      setState(() => _errorMessage = 'Participant names must be unique');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Participant names must be unique')),
+        SnackBar(content: Text(error)),
       );
       return;
     }
@@ -168,13 +192,33 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
     }
   }
 
+  /// New groups start empty, so any name counts as input. Edits are compared
+  /// with [widget.existingGroup] or every pre-filled row would read as dirty.
+  bool _hasInput() {
+    final existing = widget.existingGroup;
+    if (existing == null) {
+      return _nameCtrl.text.trim().isNotEmpty ||
+          _participants.any((p) => p.nameCtrl.text.trim().isNotEmpty);
+    }
+    if (_nameCtrl.text.trim() != existing.name) return true;
+    if (_participants.length != existing.participants.length) return true;
+    for (final entry in _participants) {
+      final index = existing.participants.indexWhere((p) => p.id == entry.id);
+      if (index == -1) return true;
+      if (entry.nameCtrl.text.trim() != existing.participants[index].name) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = SchemeTheme.of(context);
     final isEditing = widget.existingGroup != null;
 
-    return Padding(
+    final sheet = Padding(
       padding: EdgeInsets.only(
         left: 20,
         right: 20,
@@ -197,11 +241,28 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
               ),
             ),
             const SizedBox(height: 16),
-            Text(
-              isEditing ? 'Edit Group' : 'New Group',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    isEditing ? 'Edit Group' : 'New Group',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                // The sheet is non-dismissible (barrier/drag cannot bypass the
+                // unsaved-changes guard), so it needs its own close control.
+                // maybePop routes through the guard like the back button.
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Close',
+                  color: scheme.muted,
+                  onPressed: _saving
+                      ? null
+                      : () => Navigator.of(context).maybePop(),
+                ),
+              ],
             ),
             const SizedBox(height: 20),
             TextField(
@@ -329,6 +390,11 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
           ],
         ),
       ),
+    );
+    return UnsavedChangesGuard(
+      hasChanges: _hasInput,
+      isBusy: () => _saving,
+      child: sheet,
     );
   }
 }

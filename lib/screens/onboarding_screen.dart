@@ -17,6 +17,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
     with TickerProviderStateMixin {
   final PageController _controller = PageController();
   int _page = 0;
+  bool _finishing = false;
 
   late final AnimationController _pageAnimCtrl;
   late final Animation<double> _fadeAnim;
@@ -89,12 +90,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
   /// Requiring one before the first expense would gate the whole app on a
   /// decision the user has no context for yet.
   Future<void> _finish() async {
+    if (_finishing) return;
+    setState(() => _finishing = true);
     HapticFeedback.mediumImpact();
-    await ref.read(appSettingsProvider.notifier).completeOnboarding();
-    if (!mounted) return;
-    Navigator.of(
-      context,
-    ).pushReplacement(MaterialPageRoute(builder: (_) => const MainScaffold()));
+    try {
+      await ref.read(appSettingsProvider.notifier).completeOnboarding();
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const MainScaffold()),
+      );
+    } finally {
+      if (mounted) setState(() => _finishing = false);
+    }
   }
 
   @override
@@ -145,7 +152,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                           foregroundColor: scheme.muted,
                           minimumSize: const Size(64, 44),
                         ),
-                        onPressed: _finish,
+                        onPressed: _finishing ? null : _finish,
                         child: const Text(
                           'Skip',
                           style: TextStyle(fontSize: AppType.body),
@@ -218,31 +225,47 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     minimumSize: const Size.fromHeight(52),
                     backgroundColor: scheme.ctaFill,
                     foregroundColor: scheme.ctaText,
+                    disabledBackgroundColor: scheme.tint,
+                    disabledForegroundColor: scheme.muted,
                     shape: RoundedRectangleBorder(
                       borderRadius: AppRadius.mdAll,
                     ),
                   ),
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    if (!isLast) {
-                      _controller.nextPage(
-                        duration: AppMotion.duration(
-                          context,
-                          const Duration(milliseconds: 300),
+                  onPressed: _finishing
+                      ? null
+                      : () {
+                          HapticFeedback.lightImpact();
+                          if (!isLast) {
+                            _controller.nextPage(
+                              duration: AppMotion.duration(
+                                context,
+                                const Duration(milliseconds: 300),
+                              ),
+                              curve: AppMotion.curve(context, Curves.easeInOut),
+                            );
+                          } else {
+                            _finish();
+                          }
+                        },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_finishing) ...[
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
                         ),
-                        curve: AppMotion.curve(context, Curves.easeInOut),
-                      );
-                    } else {
-                      _finish();
-                    }
-                  },
-                  child: Text(
-                    isLast ? 'Get Started' : 'Next',
-                    style: TextStyle(
-                      fontSize: AppType.headline,
-                      fontWeight: FontWeight.bold,
-                      color: scheme.ctaText,
-                    ),
+                        const SizedBox(width: AppSpacing.sm),
+                      ],
+                      Text(
+                        isLast ? 'Get Started' : 'Next',
+                        style: const TextStyle(
+                          fontSize: AppType.headline,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

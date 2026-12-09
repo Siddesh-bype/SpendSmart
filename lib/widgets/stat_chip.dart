@@ -67,15 +67,18 @@ class StatChip extends StatelessWidget {
                       : TextStyle(color: scheme.muted, fontSize: AppType.caption),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: isAccent ? accent : scheme.ink,
-                    fontSize: AppType.body,
-                    fontWeight: isAccent ? FontWeight.w800 : FontWeight.w600,
-                    fontFeatures: AppType.tabular,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: isAccent ? accent : scheme.ink,
+                      fontSize: AppType.body,
+                      fontWeight: isAccent ? FontWeight.w800 : FontWeight.w600,
+                      fontFeatures: AppType.tabular,
+                    ),
                   ),
                 ),
                 if (sublabel != null)
