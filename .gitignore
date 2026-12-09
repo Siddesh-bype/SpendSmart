@@ -12,6 +12,8 @@
 .swiftpm/
 migrate_working_dir/
 .agents/
+/.opencode/
+/MEMORY.md
 # IntelliJ related
 *.iml
 *.ipr
