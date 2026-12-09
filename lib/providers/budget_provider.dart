@@ -19,6 +19,11 @@ class BudgetNotifier extends Notifier<List<Budget>> {
     _loadBudgets();
   }
 
+  Future<void> deleteBudget(Budget budget) async {
+    await ref.read(storageServiceProvider).deleteBudget(budget);
+    _loadBudgets();
+  }
+
   // Alias used by budget_screen UI
   Future<void> setBudget(Budget budget) => saveBudget(budget);
 }

@@ -11,6 +11,33 @@ class AppSpacing {
   static const double xs = 4, sm = 8, md = 12, lg = 16, xl = 24, xxl = 32;
 }
 
+/// Enforces the 44dp minimum accessible touch target around compact controls.
+class AppTapTarget extends StatelessWidget {
+  static const double min = 44;
+
+  final Widget child;
+  final AlignmentGeometry alignment;
+
+  const AppTapTarget({
+    super.key,
+    required this.child,
+    this.alignment = Alignment.center,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: min, minHeight: min),
+      child: Align(
+        alignment: alignment,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: child,
+      ),
+    );
+  }
+}
+
 class AppRadius {
   static const double sm = 8; // chips, progress bars
   static const double md = 14; // cards, tiles, inputs, buttons

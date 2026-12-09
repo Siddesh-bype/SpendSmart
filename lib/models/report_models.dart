@@ -1,7 +1,10 @@
 import '../models/category.dart';
 import '../models/expense.dart';
 import '../services/expense_category_resolver.dart';
+import '../utils/date_extension.dart';
 import '../utils/financial_period.dart';
+
+export '../utils/date_extension.dart' show dateOnly;
 
 enum ReportPreset {
   currentFinancialPeriod,
@@ -38,9 +41,6 @@ extension ReportSortOrderLabel on ReportSortOrder {
     ReportSortOrder.lowestAmountFirst => 'Lowest amount first',
   };
 }
-
-DateTime dateOnly(DateTime value) =>
-    DateTime(value.year, value.month, value.day);
 
 class ReportDateRange {
   ReportDateRange({required DateTime start, required DateTime endInclusive})
@@ -145,7 +145,10 @@ class ReportData {
           : resolved.label;
       totals[label] = (totals[label] ?? 0) + entry.value;
     }
-    if (uncategorized > 0) totals['Uncategorized'] = uncategorized;
+    // Additive: a custom category may itself be named "Uncategorized".
+    if (uncategorized > 0) {
+      totals['Uncategorized'] = (totals['Uncategorized'] ?? 0) + uncategorized;
+    }
     return totals;
   }
 

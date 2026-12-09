@@ -250,6 +250,11 @@ class SchemeTheme {
     categoryOther,
   ];
 
+  /// Contrast-safe foreground color for a user-picked custom category color
+  /// when drawn on [bg] or [surface].
+  Color readableOnSurface(Color c) =>
+      Scheme.readableOn(Scheme.readableOn(c, bg), surface);
+
   static const dark = SchemeTheme(
     bg: Scheme.darkBg,
     surface: Scheme.darkSurface,

@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+/// One wording for "the user never set a monthly budget", shared by Home,
+/// Insights and Budget. Each of those screens used to render a fabricated
+/// figure (₹0, 85/100, 0% used) in this state.
+const String noBudgetLabel = 'No budget set';
+
 /// Category hues shared by the built-in category model and group avatars.
 /// Screen theming lives in [Scheme] / [SchemeTheme] (see theme.dart).
 class AppColors {
@@ -102,4 +107,39 @@ class Scheme {
   /// color: light ink on dark fills, dark ink on light fills.
   static Color onAvatar(Color c) =>
       c.computeLuminance() > 0.45 ? lightInk : darkInk;
+
+  static double _contrast(Color a, Color b) {
+    final la = a.computeLuminance();
+    final lb = b.computeLuminance();
+    final hi = la > lb ? la : lb;
+    final lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  /// Adjusts [color] along HSL lightness (preserving hue) until its WCAG
+  /// contrast ratio against [bg] is at least [minContrast] (default 4.5:1).
+  static Color readableOn(
+    Color color,
+    Color bg, {
+    double minContrast = 4.5,
+  }) {
+    final opaque = color.withValues(alpha: 1.0);
+    if (_contrast(opaque, bg) >= minContrast) {
+      return color.a == 1.0 ? color : opaque.withValues(alpha: color.a);
+    }
+    final hsl = HSLColor.fromColor(opaque);
+    final bgIsLight = bg.computeLuminance() > 0.179;
+    final step = bgIsLight ? -0.02 : 0.02;
+    var lightness = hsl.lightness;
+    for (var i = 0; i < 50; i++) {
+      lightness = (lightness + step).clamp(0.0, 1.0);
+      final candidate = hsl.withLightness(lightness).toColor();
+      if (_contrast(candidate, bg) >= minContrast) {
+        return color.a == 1.0 ? candidate : candidate.withValues(alpha: color.a);
+      }
+      if (lightness == 0.0 || lightness == 1.0) break;
+    }
+    final fallback = bgIsLight ? lightInk : darkInk;
+    return color.a == 1.0 ? fallback : fallback.withValues(alpha: color.a);
+  }
 }

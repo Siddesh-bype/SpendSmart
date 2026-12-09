@@ -25,9 +25,12 @@ class RecurringExpense extends HiveObject {
   DateTime computeNextDue(DateTime from) {
     switch (frequency) {
       case 'daily':
-        return from.add(const Duration(days: 1));
+        // Calendar-day arithmetic, not `add(Duration(days: 1))`: the latter is
+        // elapsed time, so on a fall-back DST day midnight + 24h lands at
+        // 23:00 the same day and the recurrence would stall or slip a day.
+        return DateTime(from.year, from.month, from.day + 1);
       case 'weekly':
-        return from.add(const Duration(days: 7));
+        return DateTime(from.year, from.month, from.day + 7);
       case 'yearly':
         // Anchor to the start date so Feb 29 stays in February (clamped to 28
         // in common years) instead of overflowing into March.

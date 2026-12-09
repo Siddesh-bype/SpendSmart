@@ -16,6 +16,25 @@ String _extractTextFromBytes(Uint8List bytes) {
   }
 }
 
+/// Outcome of parsing a bank statement: the debit [expenses] that were read,
+/// plus how many lines could not be read as transactions.
+///
+/// [unreadableCount] counts non-empty lines that produced no expense and are
+/// not header/footer lines (2.26). Blank lines and lines the parser already
+/// classifies as headers are silent, and a line a pattern matches but
+/// `_isCredit` rejects is a recognised credit, not an unreadable line. Every
+/// other line with no expense — no pattern matched, or the amount, date or
+/// description was invalid — counts.
+class PdfParseResult {
+  const PdfParseResult({required this.expenses, required this.unreadableCount});
+
+  final List<Expense> expenses;
+  final int unreadableCount;
+
+  /// Alias for [unreadableCount] under the "skipped lines" wording.
+  int get skippedLines => unreadableCount;
+}
+
 class PdfImportService {
   static const _uuid = Uuid();
   static const maxPdfBytes = 10 * 1024 * 1024;
@@ -39,9 +58,33 @@ class PdfImportService {
     File file, {
     MerchantCategoryLookup? memoryLookup,
   }) async {
+    final result = await parseBankStatementWithReport(
+      file,
+      memoryLookup: memoryLookup,
+    );
+    return result.expenses;
+  }
+
+  /// Like [parseBankStatement], but also reports how many lines could not be
+  /// read as transactions (see [PdfParseResult]).
+  static Future<PdfParseResult> parseBankStatementWithReport(
+    File file, {
+    MerchantCategoryLookup? memoryLookup,
+  }) async {
     final text = await extractText(file);
+    return parseText(text, memoryLookup: memoryLookup);
+  }
+
+  /// Parses already-extracted statement [text]. Synchronous and file-free so
+  /// tests can feed sample lines directly; the PDF entry points above funnel
+  /// through here.
+  static PdfParseResult parseText(
+    String text, {
+    MerchantCategoryLookup? memoryLookup,
+  }) {
     final lines = text.split('\n');
     final expenses = <Expense>[];
+    var unreadableCount = 0;
 
     // Patterns for common Indian bank statements (HDFC, SBI, ICICI, Axis, Kotak)
     final patterns = [
@@ -70,6 +113,9 @@ class PdfImportService {
       // Skip header/footer lines
       if (_isHeaderLine(trimmed)) continue;
 
+      var producedExpense = false;
+      var recognisedCredit = false;
+
       for (final pattern in patterns) {
         final match = pattern.firstMatch(trimmed);
         if (match != null) {
@@ -85,8 +131,12 @@ class PdfImportService {
             final date = _parseDate(dateStr);
             if (date == null) continue;
 
-            // Skip credits/salary credits
-            if (_isCredit(trimmed, description)) continue;
+            // Skip credits/salary credits. A pattern-matched credit was
+            // recognised, so it is not an unreadable line below.
+            if (_isCredit(trimmed, description)) {
+              recognisedCredit = true;
+              continue;
+            }
 
             final title = _cleanDescription(description);
             final (category, isUncategorized) = resolveImportedCategory(
@@ -107,22 +157,32 @@ class PdfImportService {
                 note: 'Imported from bank statement PDF',
               ),
             );
+            producedExpense = true;
             break; // Matched, skip other patterns
           } catch (_) {
             continue;
           }
         }
       }
+
+      // Non-empty, non-header line that yielded no expense (and was not a
+      // recognised credit): the statement was only partly readable.
+      if (!producedExpense && !recognisedCredit) unreadableCount++;
     }
 
-    // Remove duplicates
+    // Remove duplicates. A dropped duplicate was still read, so it does not
+    // affect unreadableCount (which was settled per line above).
     final seen = <String>{};
-    return expenses.where((e) {
+    final deduped = expenses.where((e) {
       final key =
           '${e.title.toLowerCase()}|${e.amount.toStringAsFixed(2)}|'
           '${e.date.year}-${e.date.month}-${e.date.day}';
       return seen.add(key);
     }).toList()..sort((a, b) => b.date.compareTo(a.date));
+    return PdfParseResult(
+      expenses: deduped,
+      unreadableCount: unreadableCount,
+    );
   }
 
   static bool _isHeaderLine(String line) {

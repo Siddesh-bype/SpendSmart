@@ -11,6 +11,28 @@ import 'service_provider.dart';
 final customCategoryProvider = NotifierProvider<CustomCategoryNotifier,
     List<CustomCategory>>(CustomCategoryNotifier.new);
 
+/// Returns the user-facing error for [name], or null when it is acceptable.
+///
+/// Dialogs call this before popping so a rejected name keeps the form and the
+/// typed text on screen; the notifier throws the same message so a race
+/// between the check and the save still fails loudly.
+String? validateCategoryName(
+  String name,
+  List<CustomCategory> categories, {
+  String? excludeId,
+}) {
+  final normalized = name.trim();
+  if (normalized.isEmpty) return 'Category name is required.';
+  final duplicate = categories.any(
+    (value) =>
+        value.id != excludeId &&
+        !value.archived &&
+        value.name.toLowerCase() == normalized.toLowerCase(),
+  );
+  if (duplicate) return 'A category with this name already exists.';
+  return null;
+}
+
 class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
   @override
   List<CustomCategory> build() =>
@@ -26,10 +48,8 @@ class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
     int colorValue = 0xFF9AB8EE,
   }) async {
     final normalized = name.trim();
-    if (normalized.isEmpty) throw ArgumentError('Category name is required.');
-    if (state.any((value) => value.name.toLowerCase() == normalized.toLowerCase() && !value.archived)) {
-      throw ArgumentError('A category with this name already exists.');
-    }
+    final error = validateCategoryName(name, state);
+    if (error != null) throw ArgumentError(error);
     await ref.read(storageServiceProvider).saveCustomCategory(
           CustomCategory(
             id: const Uuid().v4(),
@@ -43,15 +63,8 @@ class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
 
   Future<void> rename(CustomCategory category, String name) async {
     final normalized = name.trim();
-    if (normalized.isEmpty) throw ArgumentError('Category name is required.');
-    if (state.any(
-      (value) =>
-          value.id != category.id &&
-          !value.archived &&
-          value.name.toLowerCase() == normalized.toLowerCase(),
-    )) {
-      throw ArgumentError('A category with this name already exists.');
-    }
+    final error = validateCategoryName(name, state, excludeId: category.id);
+    if (error != null) throw ArgumentError(error);
     final updated = category.copyWith(name: normalized);
     await ref.read(storageServiceProvider).saveCustomCategory(updated);
     _reload();
@@ -67,6 +80,14 @@ class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
     if (category.mergedIntoId != null) {
       throw StateError('A merged category cannot be restored.');
     }
+    // Restoring an archived category must not shadow an active one with the
+    // same name; add/rename enforce the same rule.
+    final error = validateCategoryName(
+      category.name,
+      state,
+      excludeId: category.id,
+    );
+    if (error != null) throw ArgumentError(error);
     await ref
         .read(storageServiceProvider)
         .saveCustomCategory(category.copyWith(archived: false));
@@ -89,6 +110,16 @@ class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
     if (isBudgeted) {
       throw StateError(
         'Remove or reassign this category\'s budget before deleting it.',
+      );
+    }
+    // A merged category still points here; deleting the target would break
+    // backup validation, which requires merge targets to exist.
+    final isMergeTarget = storage
+        .getAllCustomCategories()
+        .any((value) => value.mergedIntoId == category.id);
+    if (isMergeTarget) {
+      throw StateError(
+        'Another category is combined into this one. Restore or reassign it first.',
       );
     }
     await storage.deleteCustomCategory(category.id);

@@ -3,6 +3,7 @@ import '../models/category.dart';
 import '../models/expense.dart';
 import '../models/budget.dart';
 import '../models/app_settings.dart';
+import '../utils/constants.dart';
 import '../utils/financial_period.dart';
 import 'category_classifier.dart';
 import 'financial_calculation_engine.dart';
@@ -61,7 +62,9 @@ class AiRecommendation {
 
 /// Comprehensive AI financial review bundle.
 class AiFinancialReview {
-  final HealthScoreReport healthReport;
+  /// Null when no budget is set: there is no score to report, and rendering
+  /// a number here used to invent one.
+  final HealthScoreReport? healthReport;
   final PacingAnalysis pacing;
   final List<AiRecommendation> recommendations;
   final Map<ExpenseCategoryKey, double> categoryDistribution;
@@ -293,11 +296,23 @@ class AiFinancialAdvisorService {
     }
 
     // Recommendation 4: Actionable Advice from Health Engine
-    for (final rec in health.actionableRecommendations) {
+    if (health != null) {
+      for (final rec in health.actionableRecommendations) {
+        recommendations.add(
+          AiRecommendation(
+            title: 'Optimization Opportunity',
+            message: rec,
+            type: AiInsightType.smartSavings,
+          ),
+        );
+      }
+    } else {
+      // Without a budget there is no score and no pacing advice to narrate.
       recommendations.add(
         AiRecommendation(
-          title: 'Optimization Opportunity',
-          message: rec,
+          title: 'Set a Monthly Budget',
+          message: '$noBudgetLabel. Adding one unlocks pacing alerts and your '
+              'financial health score.',
           type: AiInsightType.smartSavings,
         ),
       );

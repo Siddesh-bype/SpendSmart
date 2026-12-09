@@ -99,7 +99,7 @@ class NotificationNotifier extends Notifier<List<AppNotification>> {
         _add(
           AppNotification(
             id: const Uuid().v4(),
-             title: '🚨 Budget Exceeded: $label',
+             title: 'Budget Exceeded: $label',
              body:
                 'You\'ve spent $currency${spent.toStringAsFixed(0)} of your '
                 '$currency${budget.monthlyLimit.toStringAsFixed(0)} '
@@ -113,7 +113,7 @@ class NotificationNotifier extends Notifier<List<AppNotification>> {
         _add(
           AppNotification(
             id: const Uuid().v4(),
-             title: '⚠️ Budget Warning: $label',
+             title: 'Budget Warning: $label',
             body:
                 '${(pct * 100).toStringAsFixed(0)}% of your '
                  '$label budget used. '

@@ -11,6 +11,19 @@ double? parsePositiveAmount(String input) {
   return value;
 }
 
+/// Human-readable reason [input] is not a usable money amount, or null when it
+/// is. Mirrors [parsePositiveAmount] so the field error and the parse result
+/// can never disagree: same separators, same zero/negative and max rules.
+String? amountErrorMessage(String input) {
+  final text = input.replaceAll(',', '').trim();
+  if (text.isEmpty) return 'Enter an amount';
+  final value = double.tryParse(text);
+  if (value == null || !value.isFinite) return 'Enter a valid amount';
+  if (value <= 0) return 'Amount must be above zero';
+  if (value > maxMoneyAmount) return 'Amount is too large';
+  return null;
+}
+
 /// Parses an amount that may carry a sign or accounting parentheses
 /// ("-350.00", "(350.00)"), as bank CSV exports commonly mark debits.
 /// Currency symbols and thousands separators are ignored. Returns the signed

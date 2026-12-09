@@ -130,12 +130,16 @@ class FinancialCalculationEngine {
 
   /// Evaluates financial posture and produces an objective 0–100 health score.
   ///
+  /// Returns null when there is no budget to score against: without one the
+  /// remaining criteria all pass by default, which used to hand a brand-new
+  /// user a partial "excellent" score built from nothing.
+  ///
   /// Criteria:
   /// - Budget pacing adherence (0–40 pts)
   /// - Burn rate consistency (0–25 pts)
   /// - Discretionary vs essential concentration (0–20 pts)
   /// - Recurring commitment ratio (0–15 pts)
-  static HealthScoreReport evaluateHealthScore({
+  static HealthScoreReport? evaluateHealthScore({
     required double currentSpend,
     required double budget,
     required double recurringTotal,
@@ -143,41 +147,37 @@ class FinancialCalculationEngine {
     required int daysElapsed,
     required int totalDays,
   }) {
+    if (budget <= 0) return null;
+
     int score = 0;
     final recommendations = <String>[];
 
     // 1. Budget Adherence (40 points)
-    if (budget <= 0) {
-      // If no budget set, award partial baseline
-      score += 25;
-      recommendations.add('Set a monthly budget to unlock active pacing and protection.');
-    } else {
-      final pacing = calculatePacing(
-        spendSoFar: currentSpend,
-        budget: budget,
-        daysElapsed: daysElapsed,
-        totalDays: totalDays,
-      );
+    final pacing = calculatePacing(
+      spendSoFar: currentSpend,
+      budget: budget,
+      daysElapsed: daysElapsed,
+      totalDays: totalDays,
+    );
 
-      if (pacing.status == PacingStatus.onTrack) {
-        score += 40;
-      } else if (pacing.status == PacingStatus.caution) {
-        score += 26;
-        recommendations.add(
-          'Spending is pacing slightly ahead (+${((pacing.burnRate - 1.0) * 100).toStringAsFixed(0)}%). Cap discretionary expenses.',
-        );
-      } else {
-        score += 10;
-        recommendations.add(
-          'Critical: Burn rate will overshoot budget by ${pacing.deltaFromBudget.abs().toStringAsFixed(0)}. Slow daily spend.',
-        );
-      }
+    if (pacing.status == PacingStatus.onTrack) {
+      score += 40;
+    } else if (pacing.status == PacingStatus.caution) {
+      score += 26;
+      recommendations.add(
+        'Spending is pacing slightly ahead (+${((pacing.burnRate - 1.0) * 100).toStringAsFixed(0)}%). Cap discretionary expenses.',
+      );
+    } else {
+      score += 10;
+      recommendations.add(
+        'Critical: Burn rate will overshoot budget by ${pacing.deltaFromBudget.abs().toStringAsFixed(0)}. Slow daily spend.',
+      );
     }
 
     // 2. Velocity & Stability (25 points)
     final validElapsed = math.max(1, daysElapsed);
     final avgDaily = currentSpend / validElapsed;
-    if (avgDaily <= (budget > 0 ? (budget / math.max(1, totalDays)) : 1000)) {
+    if (avgDaily <= budget / math.max(1, totalDays)) {
       score += 25;
     } else {
       score += 14;

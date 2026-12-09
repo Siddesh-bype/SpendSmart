@@ -69,7 +69,12 @@ class PdfExportService {
     final totalSpent = sorted.fold(0.0, (a, b) => a + b.amount);
 
     // Category breakdown
-    final grouped = catalog.sumByCategory(sorted, includeUncategorized: true);
+    // Uncategorized expenses have no catalog key, so they never enter
+    // `grouped`; keep their sum apart and emit it as a dedicated row below.
+    final grouped = catalog.sumByCategory(sorted);
+    final uncategorized = sorted
+        .where((expense) => expense.isUncategorized)
+        .fold(0.0, (sum, expense) => sum + expense.amount);
     final labelCounts = <String, int>{};
     for (final key in grouped.keys) {
       final label = catalog.resolveKey(key)!.label;
@@ -82,6 +87,11 @@ class PdfExportService {
           ? '${resolved.label} (custom)'
           : resolved.label;
       catSums[label] = (catSums[label] ?? 0) + entry.value;
+    }
+    if (uncategorized > 0) {
+      // Additive: a custom category may itself be named "Uncategorized".
+      catSums['Uncategorized'] =
+          (catSums['Uncategorized'] ?? 0) + uncategorized;
     }
     final topCats = catSums.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
@@ -250,7 +260,7 @@ class PdfExportService {
         bounds: Rect.fromLTWH(85, y + 3, 160, 14),
       );
       currentGraphics.drawString(
-        catalog.labelOf(e),
+        e.isUncategorized ? 'Uncategorized' : catalog.labelOf(e),
         normalFont,
         brush: PdfSolidBrush(grayText),
         bounds: Rect.fromLTWH(250, y + 3, 100, 14),
