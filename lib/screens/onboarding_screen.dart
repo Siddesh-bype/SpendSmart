@@ -227,7 +227,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen>
                     backgroundColor: scheme.ctaFill,
                     foregroundColor: scheme.ctaText,
                     shape: RoundedRectangleBorder(
-                      borderRadius: AppRadius.mdAll,
+                      borderRadius: AppRadius.buttonAll,
                     ),
                   ),
                   onPressed: _finishing

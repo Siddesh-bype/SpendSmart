@@ -15,6 +15,12 @@ import '../utils/theme.dart';
 import '../utils/validation.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/money_text.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_list_row.dart';
+import '../widgets/ui/app_pill.dart';
+import '../widgets/ui/app_sheet.dart';
+import '../widgets/ui/app_stat.dart';
 import '../widgets/unsaved_changes.dart';
 
 enum _LendingFilter { active, settled, all }
@@ -159,21 +165,28 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
             ),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: SegmentedButton<_LendingFilter>(
-                segments: const [
-                  ButtonSegment(
-                    value: _LendingFilter.active,
-                    label: Text('Active'),
+              child: Row(
+                children: [
+                  AppPill(
+                    label: 'Active',
+                    selected: _filter == _LendingFilter.active,
+                    onTap: () =>
+                        setState(() => _filter = _LendingFilter.active),
                   ),
-                  ButtonSegment(
-                    value: _LendingFilter.settled,
-                    label: Text('Settled'),
+                  const SizedBox(width: AppSpacing.sm),
+                  AppPill(
+                    label: 'Settled',
+                    selected: _filter == _LendingFilter.settled,
+                    onTap: () =>
+                        setState(() => _filter = _LendingFilter.settled),
                   ),
-                  ButtonSegment(value: _LendingFilter.all, label: Text('All')),
+                  const SizedBox(width: AppSpacing.sm),
+                  AppPill(
+                    label: 'All',
+                    selected: _filter == _LendingFilter.all,
+                    onTap: () => setState(() => _filter = _LendingFilter.all),
+                  ),
                 ],
-                selected: {_filter},
-                onSelectionChanged: (selection) =>
-                    setState(() => _filter = selection.first),
               ),
             ),
           ),
@@ -186,12 +199,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                     scheme: scheme,
                   )
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(
-                      0,
-                      0,
-                      0,
-                      AppSpacing.xxl,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(0, 0, 0, AppSpacing.xxl),
                     children: [
                       _summary(outstandingByFriend, currency, scheme),
                       ...byFriend.entries.map(
@@ -270,17 +278,9 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
         youOwe += net.abs();
       }
     }
-    return Container(
+    return AppCard(
       margin: const EdgeInsets.all(AppSpacing.lg),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.lg,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(color: scheme.border),
-      ),
+      padding: const EdgeInsets.all(AppSpacing.lg),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -290,60 +290,23 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
             'Outstanding balances · follows search, not the status filter',
             style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: _summaryCol(
-                  'Owed to you',
-                  owedToYou,
-                  scheme.success,
-                  currency,
-                  scheme,
-                ),
+          const SizedBox(height: AppSpacing.md),
+          AppStatStrip(
+            stats: [
+              AppStat(
+                label: 'Owed to you',
+                value: '$currency${NumberFormat('#,##0').format(owedToYou)}',
+                color: scheme.success,
               ),
-              Container(width: 1, height: 40, color: scheme.border),
-              Expanded(
-                child: _summaryCol(
-                  'You owe',
-                  youOwe,
-                  scheme.error,
-                  currency,
-                  scheme,
-                ),
+              AppStat(
+                label: 'You owe',
+                value: '$currency${NumberFormat('#,##0').format(youOwe)}',
+                color: scheme.error,
               ),
             ],
           ),
         ],
       ),
-    );
-  }
-
-  Widget _summaryCol(
-    String label,
-    double amount,
-    Color valueColor,
-    String currency,
-    SchemeTheme scheme,
-  ) {
-    return Column(
-      children: [
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          '$currency${NumberFormat('#,##0').format(amount)}',
-          style: TextStyle(
-            color: valueColor,
-            fontSize: AppType.title,
-            fontWeight: FontWeight.bold,
-            fontFeatures: AppType.tabular,
-          ),
-        ),
-      ],
     );
   }
 
@@ -370,13 +333,14 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
         ? scheme.success
         : scheme.error;
 
-    return Card(
+    return AppCard(
       margin: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
         0,
         AppSpacing.lg,
         AppSpacing.md,
       ),
+      padding: EdgeInsets.zero,
       child: ExpansionTile(
         initiallyExpanded: true,
         tilePadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -393,7 +357,10 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
           friendName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: scheme.ink,
+          ),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -454,8 +421,8 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     final entryColor = lending.isIGave ? scheme.success : scheme.error;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-      leading: Icon(
-        lending.isIGave
+      leading: AppIconTile(
+        icon: lending.isIGave
             ? Icons.arrow_upward_rounded
             : Icons.arrow_downward_rounded,
         color: entryColor,
@@ -549,10 +516,10 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
       title: title,
       subtitle: message,
       action: !hasRecords && !hasSearch
-          ? FilledButton.icon(
+          ? AppButton(
+              label: 'Record lending',
+              icon: Icons.add_rounded,
               onPressed: () => _showLendingSheet(context),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('Record lending'),
             )
           : null,
     );
@@ -626,9 +593,9 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
               onPressed: () => Navigator.pop(dialogContext, false),
               child: const Text('Cancel'),
             ),
-            FilledButton(
+            AppButton(
+              label: 'Settle all',
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Settle all'),
             ),
           ],
         ),
@@ -718,9 +685,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
       isDismissible: false,
       enableDrag: false,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
       builder: (_) => _LendingSheet(initial: lending),
     );
   }
@@ -866,46 +831,34 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.muted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+            AppSheetHeader(
+              title: _editing ? 'Edit Lending' : 'Record Lending',
+              showGrabber: true,
+              padding: EdgeInsets.zero,
+              trailing: IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Close',
+                color: scheme.muted,
+                onPressed: _saving
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    _editing ? 'Edit Lending' : 'Record Lending',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                AppPill(
+                  label: 'I gave',
+                  selected: _iGave,
+                  onTap: () => setState(() => _iGave = true),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Close',
-                  color: scheme.muted,
-                  onPressed: _saving
-                      ? null
-                      : () => Navigator.of(context).maybePop(),
+                const SizedBox(width: AppSpacing.sm),
+                AppPill(
+                  label: 'I owe',
+                  selected: !_iGave,
+                  onTap: () => setState(() => _iGave = false),
                 ),
               ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('I gave')),
-                ButtonSegment(value: false, label: Text('I owe')),
-              ],
-              selected: {_iGave},
-              onSelectionChanged: (selection) =>
-                  setState(() => _iGave = selection.first),
             ),
             const SizedBox(height: AppSpacing.md),
             TextField(
@@ -943,9 +896,12 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
                   style: TextStyle(color: scheme.primary),
                 ),
                 style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: scheme.border),
+                  side: BorderSide(
+                    color: scheme.border,
+                    width: AppStroke.hairline,
+                  ),
                   shape: RoundedRectangleBorder(
-                    borderRadius: AppRadius.mdAll,
+                    borderRadius: AppRadius.buttonAll,
                   ),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
@@ -969,28 +925,10 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
               ),
             ],
             const SizedBox(height: AppSpacing.lg),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_saving) ...[
-                      const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                    ],
-                    Text(
-                      _editing ? 'Update' : 'Save',
-                    ),
-                  ],
-                ),
-              ),
+            AppButton(
+              label: _editing ? 'Update' : 'Save',
+              expand: true,
+              onPressed: _saving ? null : _save,
             ),
           ],
         ),

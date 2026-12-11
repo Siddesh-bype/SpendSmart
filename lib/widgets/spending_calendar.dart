@@ -180,7 +180,7 @@ class SpendingCalendar extends StatelessWidget {
                     color: overGoal
                         ? scheme.error.withValues(alpha: 0.5)
                         : scheme.border,
-                    width: overGoal ? 1 : 0.5,
+                    width: AppStroke.hairline,
                   ),
           ),
           child: Stack(

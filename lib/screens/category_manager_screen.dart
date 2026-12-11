@@ -8,6 +8,9 @@ import '../utils/constants.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/section_header.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
 
 class _CategoryDraft {
   const _CategoryDraft({
@@ -28,6 +31,7 @@ class CategoryManagerScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categories = ref.watch(customCategoryProvider);
     final scheme = SchemeTheme.of(context);
+    final theme = Theme.of(context);
     final active = categories.where((value) => !value.archived).toList();
     final archived = categories.where((value) => value.archived).toList();
     return Scaffold(
@@ -39,15 +43,15 @@ class CategoryManagerScreen extends ConsumerWidget {
       ),
       body: ListView(
         padding: EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg + MediaQuery.paddingOf(context).bottom + 72,
+          AppSpacing.xl,
+          AppSpacing.xl,
+          AppSpacing.xl,
+          AppSpacing.xl + MediaQuery.paddingOf(context).bottom + 72,
         ),
         children: [
           Text(
             'Create categories that fit your life. Existing expenses keep their stable category id when you rename or combine categories.',
-            style: TextStyle(color: scheme.muted),
+            style: theme.textTheme.bodyMedium?.copyWith(color: scheme.muted),
           ),
           const SizedBox(height: AppSpacing.lg),
           if (active.isEmpty)
@@ -67,8 +71,7 @@ class CategoryManagerScreen extends ConsumerWidget {
               ),
           if (archived.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.lg),
-            Text('ARCHIVED', style: TextStyle(color: scheme.muted, fontWeight: FontWeight.bold)),
-            const SizedBox(height: AppSpacing.sm),
+            const SectionHeader(title: 'ARCHIVED'),
             for (final category in archived)
               _CategoryTile(
                 category: category,
@@ -99,7 +102,9 @@ class CategoryManagerScreen extends ConsumerWidget {
     final draft = await _categoryDialog(context, ref);
     if (draft == null || !context.mounted) return;
     try {
-      await ref.read(customCategoryProvider.notifier).add(
+      await ref
+          .read(customCategoryProvider.notifier)
+          .add(
             name: draft.name,
             iconCodePoint: draft.iconCodePoint,
             colorValue: draft.colorValue,
@@ -161,9 +166,8 @@ class CategoryManagerScreen extends ConsumerWidget {
                 ),
                 child: Text(
                   pickerError!,
-                  style: TextStyle(
+                  style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
                     color: SchemeTheme.of(dialogContext).error,
-                    fontSize: AppType.label,
                   ),
                 ),
               ),
@@ -205,20 +209,21 @@ class CategoryManagerScreen extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.sm),
                 Text(
                   confirmError!,
-                  style: TextStyle(
+                  style: Theme.of(dialogContext).textTheme.bodySmall?.copyWith(
                     color: SchemeTheme.of(dialogContext).error,
-                    fontSize: AppType.label,
                   ),
                 ),
               ],
             ],
           ),
           actions: [
-            TextButton(
+            AppButton(
+              label: 'Cancel',
+              variant: AppButtonVariant.ghost,
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
             ),
-            FilledButton(
+            AppButton(
+              label: 'Combine',
               onPressed: () {
                 final error = validateCategoryMerge(
                   source,
@@ -231,7 +236,6 @@ class CategoryManagerScreen extends ConsumerWidget {
                 }
                 Navigator.pop(dialogContext, true);
               },
-              child: const Text('Combine'),
             ),
           ],
         ),
@@ -240,9 +244,13 @@ class CategoryManagerScreen extends ConsumerWidget {
     if (confirmed != true || !context.mounted) return;
     try {
       HapticFeedback.mediumImpact();
-      await ref.read(customCategoryProvider.notifier).merge(source, destination);
+      await ref
+          .read(customCategoryProvider.notifier)
+          .merge(source, destination);
     } catch (error) {
-      if (context.mounted) _error(context, 'Could not combine categories: $error');
+      if (context.mounted) {
+        _error(context, 'Could not combine categories: $error');
+      }
     }
   }
 
@@ -255,10 +263,19 @@ class CategoryManagerScreen extends ConsumerWidget {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Archive category?'),
-        content: Text('Archive ${category.name}? Existing records remain intact.'),
+        content: Text(
+          'Archive ${category.name}? Existing records remain intact.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Archive')),
+          AppButton(
+            label: 'Cancel',
+            variant: AppButtonVariant.ghost,
+            onPressed: () => Navigator.pop(dialogContext, false),
+          ),
+          AppButton(
+            label: 'Archive',
+            onPressed: () => Navigator.pop(dialogContext, true),
+          ),
         ],
       ),
     );
@@ -314,8 +331,16 @@ class CategoryManagerScreen extends ConsumerWidget {
         title: const Text('Delete category?'),
         content: Text('Delete ${category.name}? This cannot be undone.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Delete')),
+          AppButton(
+            label: 'Cancel',
+            variant: AppButtonVariant.ghost,
+            onPressed: () => Navigator.pop(dialogContext, false),
+          ),
+          AppButton(
+            label: 'Delete',
+            variant: AppButtonVariant.danger,
+            onPressed: () => Navigator.pop(dialogContext, true),
+          ),
         ],
       ),
     );
@@ -347,10 +372,7 @@ class CategoryManagerScreen extends ConsumerWidget {
     );
   }
 
-  Future<_CategoryDraft?> _categoryDialog(
-    BuildContext context,
-    WidgetRef ref,
-  ) {
+  Future<_CategoryDraft?> _categoryDialog(BuildContext context, WidgetRef ref) {
     return showDialog<_CategoryDraft>(
       context: context,
       builder: (_) => _CategoryDialog(ref: ref),
@@ -358,7 +380,9 @@ class CategoryManagerScreen extends ConsumerWidget {
   }
 
   void _error(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 }
 
@@ -413,11 +437,13 @@ class _TextDialogState extends State<_TextDialog> {
         ),
       ),
       actions: [
-        TextButton(
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
         ),
-        FilledButton(
+        AppButton(
+          label: 'Save',
           onPressed: () {
             final error = validateCategoryName(
               _controller.text,
@@ -430,7 +456,6 @@ class _TextDialogState extends State<_TextDialog> {
             }
             Navigator.pop(context, _controller.text);
           },
-          child: const Text('Save'),
         ),
       ],
     );
@@ -507,7 +532,7 @@ class _CategoryDialogState extends State<_CategoryDialog> {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            const Text('Icon'),
+            Text('Icon', style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: AppSpacing.xs),
             Wrap(
               spacing: AppSpacing.xs,
@@ -517,23 +542,18 @@ class _CategoryDialogState extends State<_CategoryDialog> {
                     button: true,
                     selected: icon.codePoint == _iconCodePoint,
                     label: iconLabel(icon),
-                    child: IconButton(
+                    child: AppIconButton(
+                      icon: icon,
                       tooltip: iconLabel(icon),
-                      style: IconButton.styleFrom(
-                        backgroundColor: icon.codePoint == _iconCodePoint
-                            ? SchemeTheme.of(context).primary.withValues(alpha: 0.16)
-                            : null,
-                      ),
-                      onPressed: () => setState(
-                        () => _iconCodePoint = icon.codePoint,
-                      ),
-                      icon: Icon(icon),
+                      tonal: icon.codePoint == _iconCodePoint,
+                      onPressed: () =>
+                          setState(() => _iconCodePoint = icon.codePoint),
                     ),
                   ),
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
-            const Text('Color'),
+            Text('Color', style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: AppSpacing.xs),
             Wrap(
               spacing: AppSpacing.sm,
@@ -577,11 +597,13 @@ class _CategoryDialogState extends State<_CategoryDialog> {
         ),
       ),
       actions: [
-        TextButton(
+        AppButton(
+          label: 'Cancel',
+          variant: AppButtonVariant.ghost,
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
         ),
-        FilledButton(
+        AppButton(
+          label: 'Save',
           onPressed: () {
             final error = validateCategoryName(
               _controller.text,
@@ -600,7 +622,6 @@ class _CategoryDialogState extends State<_CategoryDialog> {
               ),
             );
           },
-          child: const Text('Save'),
         ),
       ],
     );
@@ -623,13 +644,9 @@ class _CategoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = SchemeTheme.of(context);
-    return Container(
+    return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(color: scheme.border),
-      ),
+      padding: EdgeInsets.zero,
       child: ListTile(
         leading: Builder(
           builder: (context) {
@@ -649,8 +666,8 @@ class _CategoryTile extends StatelessWidget {
         subtitle: Text(
           archived
               ? (category.mergedIntoId == null
-                  ? 'Archived'
-                  : 'Combined into another category')
+                    ? 'Archived'
+                    : 'Combined into another category')
               : 'Custom category',
         ),
         trailing: PopupMenuButton<String>(
@@ -660,7 +677,10 @@ class _CategoryTile extends StatelessWidget {
                   // Restore is hidden for merged categories: unarchive throws,
                   // and their identity now belongs to the merge target.
                   if (category.mergedIntoId == null)
-                    const PopupMenuItem(value: 'restore', child: Text('Restore')),
+                    const PopupMenuItem(
+                      value: 'restore',
+                      child: Text('Restore'),
+                    ),
                   const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ]
               : const [

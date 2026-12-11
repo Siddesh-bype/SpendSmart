@@ -15,8 +15,11 @@ import '../utils/spending_comparison.dart';
 import '../services/expense_category_resolver.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/money_text.dart';
-import '../widgets/stat_chip.dart';
 import '../widgets/section_header.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_list_row.dart';
+import '../widgets/ui/app_stat.dart';
 import '../widgets/spending_calendar.dart';
 import 'insights_screen.dart';
 import 'transactions_screen.dart';
@@ -365,34 +368,56 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                               AppSpacing.lg,
                               AppSpacing.lg,
                             ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: StatChip(
-                                    icon: Icons.today_rounded,
-                                    label: 'Daily Avg',
-                                    value: formatMoney(
-                                      dailyAvg,
-                                      currency: settings.currency,
-                                    ),
-                                    color: scheme.primary,
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.md),
-                                if (biggestExpense != null)
-                                  Expanded(
-                                    child: StatChip(
-                                      icon: Icons.arrow_upward_rounded,
-                                      label: 'Top Expense',
-                                      value: formatMoney(
-                                        biggestExpense.amount,
-                                        currency: settings.currency,
+                            child: AppCard(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  AppStatStrip(
+                                    stats: [
+                                      AppStat(
+                                        icon: Icons.today_rounded,
+                                        label: 'Daily Avg',
+                                        value: formatMoney(
+                                          dailyAvg,
+                                          currency: settings.currency,
+                                        ),
+                                        color: scheme.primary,
                                       ),
-                                      sublabel: biggestExpense.title,
-                                      color: scheme.warning,
-                                    ),
+                                      if (biggestExpense != null)
+                                        AppStat(
+                                          icon: Icons.arrow_upward_rounded,
+                                          label: 'Top Expense',
+                                          value: formatMoney(
+                                            biggestExpense.amount,
+                                            currency: settings.currency,
+                                          ),
+                                          color: scheme.warning,
+                                        ),
+                                    ],
                                   ),
-                              ],
+                                  if (biggestExpense != null) ...[
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Row(
+                                      children: [
+                                        const Expanded(
+                                          child: SizedBox.shrink(),
+                                        ),
+                                        Expanded(
+                                          child: Text(
+                                            biggestExpense.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelSmall
+                                                ?.copyWith(color: scheme.muted),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -490,19 +515,14 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                                 icon: const Icon(Icons.chevron_left_rounded),
                               ),
                               Expanded(
-                                child: OutlinedButton.icon(
+                                child: AppButton(
                                   onPressed: _pickDay,
-                                  icon: const Icon(
-                                    Icons.calendar_today_outlined,
-                                    size: AppType.headline,
-                                  ),
-                                  label: Text(
-                                    DateFormat(
-                                      'EEE, d MMM',
-                                    ).format(_selectedDay),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                                  icon: Icons.calendar_today_outlined,
+                                  variant: AppButtonVariant.secondary,
+                                  expand: true,
+                                  label: DateFormat(
+                                    'EEE, d MMM',
+                                  ).format(_selectedDay),
                                 ),
                               ),
                               IconButton(
@@ -565,33 +585,40 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                         ),
                       ),
                       SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: 140,
-                          child: PieChart(
-                            duration: AppMotion.duration(
-                              context,
-                              AppDuration.base,
-                            ),
-                            PieChartData(
-                              sections: sortedCats.map((e) {
-                                final category = catalog.resolveKey(e.key)!;
-                                final slice = category.themeColor(scheme);
-                                return PieChartSectionData(
-                                  value: e.value,
-                                  color: slice,
-                                  title: totalSpent > 0
-                                      ? '${(e.value / totalSpent * 100).toStringAsFixed(0)}%'
-                                      : '0%',
-                                  titleStyle: TextStyle(
-                                    fontSize: AppType.caption,
-                                    color: _pieLabelColor(slice, scheme),
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                  radius: 56,
-                                );
-                              }).toList(),
-                              sectionsSpace: 3,
-                              centerSpaceRadius: 20,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                          ),
+                          child: AppCard(
+                            child: SizedBox(
+                              height: 140,
+                              child: PieChart(
+                                duration: AppMotion.duration(
+                                  context,
+                                  AppDuration.base,
+                                ),
+                                PieChartData(
+                                  sections: sortedCats.map((e) {
+                                    final category = catalog.resolveKey(e.key)!;
+                                    final slice = category.themeColor(scheme);
+                                    return PieChartSectionData(
+                                      value: e.value,
+                                      color: slice,
+                                      title: totalSpent > 0
+                                          ? '${(e.value / totalSpent * 100).toStringAsFixed(0)}%'
+                                          : '0%',
+                                      titleStyle: TextStyle(
+                                        fontSize: AppType.caption,
+                                        color: _pieLabelColor(slice, scheme),
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                      radius: 56,
+                                    );
+                                  }).toList(),
+                                  sectionsSpace: 3,
+                                  centerSpaceRadius: 20,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -624,7 +651,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                               AppSpacing.lg,
                               AppSpacing.md,
                             ),
-                            child: GestureDetector(
+                            child: AppCard(
                               onTap: () {
                                 HapticFeedback.lightImpact();
                                 Navigator.push(
@@ -638,123 +665,73 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                                   ),
                                 );
                               },
-                              child: Container(
-                                padding: const EdgeInsets.all(AppSpacing.lg),
-                                decoration: BoxDecoration(
-                                  color: scheme.surface,
-                                  borderRadius: AppRadius.mdAll,
-                                  border: Border.all(color: scheme.border),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Row(
-                                            children: [
-                                              Container(
-                                                width: 38,
-                                                height: 38,
-                                                decoration: BoxDecoration(
-                                                  color: catColor.withValues(
-                                                    alpha: 0.15,
-                                                  ),
-                                                  shape: BoxShape.circle,
-                                                ),
-                                                child: Icon(
-                                                  category.icon,
-                                                  color: catColor,
-                                                  size: 20,
-                                                ),
-                                              ),
-                                              const SizedBox(
-                                                width: AppSpacing.md,
-                                              ),
-                                              Flexible(
-                                                child: Text(
-                                                  category.label,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: theme
-                                                      .textTheme
-                                                      .titleSmall
-                                                      ?.copyWith(
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                        color: scheme.ink,
-                                                      ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(width: AppSpacing.sm),
-                                        Flexible(
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
-                                            alignment: Alignment.centerRight,
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.end,
-                                              children: [
-                                                MoneyText(
-                                                  e.value,
-                                                  currency: settings.currency,
-                                                  size: AppType.headline,
-                                                  weight: FontWeight.w800,
-                                                  color: scheme.ink,
-                                                  textAlign: TextAlign.right,
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  '${(pct * 100).toStringAsFixed(1)}%',
-                                                  style: theme
-                                                      .textTheme
-                                                      .labelMedium
-                                                      ?.copyWith(
-                                                        color: scheme.muted,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        fontFeatures:
-                                                            AppType.tabular,
-                                                      ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ],
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  AppListRow(
+                                    title: category.label,
+                                    leading: AppIconTile(
+                                      icon: category.icon,
+                                      color: catColor,
+                                      size: 38,
                                     ),
-                                    const SizedBox(height: AppSpacing.md),
-                                    ClipRRect(
-                                      borderRadius: AppRadius.smAll,
-                                      child: TweenAnimationBuilder<double>(
-                                        tween: Tween<double>(
-                                          begin: 0,
-                                          end: pct,
-                                        ),
-                                        duration: AppMotion.duration(
-                                          context,
-                                          const Duration(milliseconds: 1000),
-                                        ),
-                                        curve: AppMotion.curve(
-                                          context,
-                                          Curves.easeOutExpo,
-                                        ),
-                                        builder: (context, val, _) =>
-                                            LinearProgressIndicator(
-                                              value: val,
-                                              backgroundColor: scheme.tint
-                                                  .withValues(alpha: 0.5),
-                                              color: catColor,
-                                              minHeight: 8,
+                                    padding: EdgeInsets.zero,
+                                    trailing: Flexible(
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerRight,
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.end,
+                                          children: [
+                                            MoneyText(
+                                              e.value,
+                                              currency: settings.currency,
+                                              size: AppType.headline,
+                                              weight: FontWeight.w800,
+                                              color: scheme.ink,
+                                              textAlign: TextAlign.right,
                                             ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${(pct * 100).toStringAsFixed(1)}%',
+                                              style: theme.textTheme.labelMedium
+                                                  ?.copyWith(
+                                                    color: scheme.muted,
+                                                    fontWeight: FontWeight.bold,
+                                                    fontFeatures:
+                                                        AppType.tabular,
+                                                  ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                  ClipRRect(
+                                    borderRadius: AppRadius.smAll,
+                                    child: TweenAnimationBuilder<double>(
+                                      tween: Tween<double>(begin: 0, end: pct),
+                                      duration: AppMotion.duration(
+                                        context,
+                                        const Duration(milliseconds: 1000),
+                                      ),
+                                      curve: AppMotion.curve(
+                                        context,
+                                        Curves.easeOutExpo,
+                                      ),
+                                      builder: (context, val, _) =>
+                                          LinearProgressIndicator(
+                                            value: val,
+                                            backgroundColor: scheme.tint
+                                                .withValues(alpha: 0.5),
+                                            color: catColor,
+                                            minHeight: 8,
+                                          ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           );
@@ -797,114 +774,117 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                             AppSpacing.lg,
                             AppSpacing.lg,
                           ),
-                          child: SizedBox(
-                            height: 200,
-                            child: Stack(
-                              children: [
-                                BarChart(
-                                  duration: AppMotion.duration(
-                                    context,
-                                    AppDuration.base,
-                                  ),
-                                  BarChartData(
-                                    gridData: const FlGridData(show: false),
-                                    borderData: FlBorderData(show: false),
-                                    titlesData: FlTitlesData(
-                                      bottomTitles: AxisTitles(
-                                        sideTitles: SideTitles(
-                                          showTitles: true,
-                                          getTitlesWidget: (v, m) {
-                                            final idx = v.toInt();
-                                            if (idx >= 0 &&
-                                                idx < sixMonths.length) {
-                                              return Padding(
-                                                padding: const EdgeInsets.only(
-                                                  top: AppSpacing.xs,
-                                                ),
-                                                child: Text(
-                                                  sixMonths[idx].label,
-                                                  style: _axisLabelStyle(
-                                                    context,
+                          child: AppCard(
+                            child: SizedBox(
+                              height: 200,
+                              child: Stack(
+                                children: [
+                                  BarChart(
+                                    duration: AppMotion.duration(
+                                      context,
+                                      AppDuration.base,
+                                    ),
+                                    BarChartData(
+                                      gridData: const FlGridData(show: false),
+                                      borderData: FlBorderData(show: false),
+                                      titlesData: FlTitlesData(
+                                        bottomTitles: AxisTitles(
+                                          sideTitles: SideTitles(
+                                            showTitles: true,
+                                            getTitlesWidget: (v, m) {
+                                              final idx = v.toInt();
+                                              if (idx >= 0 &&
+                                                  idx < sixMonths.length) {
+                                                return Padding(
+                                                  padding:
+                                                      const EdgeInsets.only(
+                                                        top: AppSpacing.xs,
+                                                      ),
+                                                  child: Text(
+                                                    sixMonths[idx].label,
+                                                    style: _axisLabelStyle(
+                                                      context,
+                                                    ),
                                                   ),
-                                                ),
-                                              );
-                                            }
-                                            return const SizedBox();
+                                                );
+                                              }
+                                              return const SizedBox();
+                                            },
+                                          ),
+                                        ),
+                                        leftTitles: AxisTitles(
+                                          sideTitles: SideTitles(
+                                            showTitles: true,
+                                            reservedSize: 44,
+                                            getTitlesWidget: (v, m) => Text(
+                                              NumberFormat.compact().format(v),
+                                              style: _axisLabelStyle(context),
+                                            ),
+                                          ),
+                                        ),
+                                        topTitles: const AxisTitles(
+                                          sideTitles: SideTitles(
+                                            showTitles: false,
+                                          ),
+                                        ),
+                                        rightTitles: const AxisTitles(
+                                          sideTitles: SideTitles(
+                                            showTitles: false,
+                                          ),
+                                        ),
+                                      ),
+                                      barGroups: sixMonths.asMap().entries.map((
+                                        entry,
+                                      ) {
+                                        final idx = entry.key;
+                                        final data = entry.value;
+                                        final isSelected =
+                                            data.month.month ==
+                                                _selectedMonth.month &&
+                                            data.month.year ==
+                                                _selectedMonth.year;
+                                        return BarChartGroupData(
+                                          x: idx,
+                                          barRods: [
+                                            BarChartRodData(
+                                              toY: data.total,
+                                              color: isSelected
+                                                  ? scheme.primary
+                                                  : scheme.muted.withValues(
+                                                      alpha: 0.55,
+                                                    ),
+                                              width: 28,
+                                              borderRadius:
+                                                  const BorderRadius.vertical(
+                                                    top: Radius.circular(
+                                                      AppRadius.sm,
+                                                    ),
+                                                  ),
+                                            ),
+                                          ],
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ),
+                                  // Full-column tap targets: each bar's hit area is
+                                  // the whole vertical slice, not just the rod.
+                                  Row(
+                                    children: List.generate(
+                                      sixMonths.length,
+                                      (i) => Expanded(
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () {
+                                            HapticFeedback.selectionClick();
+                                            _selectMonth(sixMonths[i].month);
                                           },
-                                        ),
-                                      ),
-                                      leftTitles: AxisTitles(
-                                        sideTitles: SideTitles(
-                                          showTitles: true,
-                                          reservedSize: 44,
-                                          getTitlesWidget: (v, m) => Text(
-                                            NumberFormat.compact().format(v),
-                                            style: _axisLabelStyle(context),
-                                          ),
-                                        ),
-                                      ),
-                                      topTitles: const AxisTitles(
-                                        sideTitles: SideTitles(
-                                          showTitles: false,
-                                        ),
-                                      ),
-                                      rightTitles: const AxisTitles(
-                                        sideTitles: SideTitles(
-                                          showTitles: false,
+                                          child: const SizedBox.expand(),
                                         ),
                                       ),
                                     ),
-                                    barGroups: sixMonths.asMap().entries.map((
-                                      entry,
-                                    ) {
-                                      final idx = entry.key;
-                                      final data = entry.value;
-                                      final isSelected =
-                                          data.month.month ==
-                                              _selectedMonth.month &&
-                                          data.month.year ==
-                                              _selectedMonth.year;
-                                      return BarChartGroupData(
-                                        x: idx,
-                                        barRods: [
-                                          BarChartRodData(
-                                            toY: data.total,
-                                            color: isSelected
-                                                ? scheme.primary
-                                                : scheme.muted.withValues(
-                                                    alpha: 0.55,
-                                                  ),
-                                            width: 28,
-                                            borderRadius:
-                                                const BorderRadius.vertical(
-                                                  top: Radius.circular(
-                                                    AppRadius.sm,
-                                                  ),
-                                                ),
-                                          ),
-                                        ],
-                                      );
-                                    }).toList(),
                                   ),
-                                ),
-                                // Full-column tap targets: each bar's hit area is
-                                // the whole vertical slice, not just the rod.
-                                Row(
-                                  children: List.generate(
-                                    sixMonths.length,
-                                    (i) => Expanded(
-                                      child: GestureDetector(
-                                        behavior: HitTestBehavior.opaque,
-                                        onTap: () {
-                                          HapticFeedback.selectionClick();
-                                          _selectMonth(sixMonths[i].month);
-                                        },
-                                        child: const SizedBox.expand(),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -919,17 +899,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                             AppSpacing.sm,
                           ),
                           child: comparison.trend != SpendingTrend.unknown
-                              ? Container(
+                              ? AppCard(
+                                  color: momColor.withValues(alpha: 0.12),
+                                  borderColor: momColor.withValues(alpha: 0.4),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: AppSpacing.md,
                                     vertical: AppSpacing.sm,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: momColor.withValues(alpha: 0.12),
-                                    borderRadius: AppRadius.mdAll,
-                                    border: Border.all(
-                                      color: momColor.withValues(alpha: 0.4),
-                                    ),
                                   ),
                                   child: Row(
                                     children: [
@@ -1015,13 +990,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
       SpendingTrend.down => scheme.success,
       SpendingTrend.unknown || SpendingTrend.flat => scheme.muted,
     };
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.xl),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(color: scheme.border),
-      ),
+    return AppCard(
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -1136,13 +1105,8 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
     final scheme = SchemeTheme.of(context);
     final hairline = Theme.of(context).dividerTheme.thickness ?? 1;
 
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(color: scheme.border),
-      ),
       child: LineChart(
         duration: AppMotion.duration(context, AppDuration.base),
         LineChartData(
@@ -1239,20 +1203,11 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
   ) {
     if (categories.isEmpty) {
       final scheme0 = SchemeTheme.of(context);
-      return Container(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        decoration: BoxDecoration(
-          color: scheme0.surface,
-          borderRadius: AppRadius.mdAll,
-          border: Border.all(color: scheme0.border),
-        ),
+      return AppCard(
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.event_busy_outlined,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
+            Icon(Icons.event_busy_outlined, color: scheme0.muted),
             const SizedBox(width: AppSpacing.sm),
             const Flexible(child: Text('No spending recorded for this day')),
           ],
@@ -1266,17 +1221,12 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
     final colorScheme = Theme.of(context).colorScheme;
     final scheme = SchemeTheme.of(context);
     final hairline = Theme.of(context).dividerTheme.thickness ?? 1;
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
         AppSpacing.lg,
         AppSpacing.md,
         AppSpacing.md,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(color: scheme.border),
       ),
       child: Column(
         children: [

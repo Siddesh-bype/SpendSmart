@@ -18,6 +18,9 @@ import '../services/backup_service.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../widgets/money_text.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_list_row.dart';
 
 class BackupScreen extends ConsumerStatefulWidget {
   const BackupScreen({super.key});
@@ -48,7 +51,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         children: [
           Text(
             'Keep an offline copy of your SpendSmart data. Backups stay on your device until you choose to share them.',
-            style: TextStyle(color: scheme.muted),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: scheme.muted),
           ),
           const SizedBox(height: AppSpacing.lg),
           _actionTile(
@@ -94,38 +99,30 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     final scheme = SchemeTheme.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Container(
+      child: AppCard(
         key: key,
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: AppRadius.mdAll,
-          border: Border.all(color: scheme.border),
-        ),
-        child: Material(
-          color: Colors.transparent,
-          child: ListTile(
-            leading: Icon(icon, color: scheme.primary),
-            title: Text(
-              title,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(subtitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: onTap,
-          ),
+        padding: EdgeInsets.zero,
+        child: AppListRow(
+          title: title,
+          subtitle: subtitle,
+          leading: AppIconTile(icon: icon),
+          trailing: Icon(Icons.chevron_right, color: scheme.muted),
+          onTap: onTap,
         ),
       ),
     );
   }
 
-  Widget _message(String message, Color color) => Container(
-    padding: const EdgeInsets.all(AppSpacing.md),
-    decoration: BoxDecoration(
+  Widget _message(String message, Color color) => Builder(
+    builder: (context) => AppCard(
       color: color.withValues(alpha: 0.1),
-      borderRadius: AppRadius.mdAll,
-      border: Border.all(color: color.withValues(alpha: 0.5)),
+      borderColor: color.withValues(alpha: 0.5),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Text(
+        message,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: color),
+      ),
     ),
-    child: Text(message, style: TextStyle(color: color)),
   );
 
   Widget _previewCard(BuildContext context, BackupPreview preview) {
@@ -141,27 +138,18 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       'group_expenses': 'Group expenses',
       'custom_categories': 'Custom categories',
     };
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(color: scheme.border),
-      ),
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Restore preview',
-            style: Theme.of(
-              context,
-            ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: AppSpacing.sm),
+          const AppCardHeader(title: 'Restore preview'),
           Text(
             '${preview.totalNewRecords} new record(s) will be merged. '
             '${preview.totalSkippedRecords} existing record(s) will be kept.',
-            style: TextStyle(color: scheme.muted),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: scheme.muted),
           ),
           const SizedBox(height: AppSpacing.md),
           for (final entry in labels.entries)
@@ -191,16 +179,14 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           const SizedBox(height: AppSpacing.md),
           Text(
             'Merge mode never overwrites an existing Hive record. Settings are restored as single values.',
-            style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
+            style: Theme.of(context).textTheme.labelMedium,
           ),
           const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              icon: const Icon(Icons.restore),
-              label: const Text('Review and restore'),
-              onPressed: _busy ? null : _confirmRestore,
-            ),
+          AppButton(
+            label: 'Review and restore',
+            icon: Icons.restore,
+            expand: true,
+            onPressed: _busy ? null : _confirmRestore,
           ),
         ],
       ),
@@ -216,17 +202,21 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
     String skippedLabel = 'kept',
   }) {
     final scheme = SchemeTheme.of(context);
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         children: [
-          Expanded(child: Text(label)),
-          Text('$fresh $freshLabel', style: TextStyle(color: scheme.success)),
+          Expanded(child: Text(label, style: theme.textTheme.bodyMedium)),
+          Text(
+            '$fresh $freshLabel',
+            style: theme.textTheme.bodyMedium?.copyWith(color: scheme.success),
+          ),
           if (skipped > 0) ...[
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpacing.sm),
             Text(
               '$skipped $skippedLabel',
-              style: TextStyle(color: scheme.muted),
+              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.muted),
             ),
           ],
         ],
@@ -317,6 +307,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
         ? 'included'
         : '${_formatPreference(key, _currentPreference(key), moneyCurrency)}'
               ' → ${_formatPreference(key, value, moneyCurrency)}';
+    final theme = Theme.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -324,7 +315,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
           Expanded(
             child: Text(
               _preferenceLabel(key),
-              style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
+              style: theme.textTheme.labelMedium?.copyWith(color: scheme.muted),
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -332,7 +323,7 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
             child: Text(
               detail,
               textAlign: TextAlign.right,
-              style: TextStyle(color: scheme.ink, fontSize: AppType.caption),
+              style: theme.textTheme.labelMedium?.copyWith(color: scheme.ink),
             ),
           ),
         ],
@@ -351,9 +342,9 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
       final origin = renderBox == null
           ? const Rect.fromLTWH(0, 0, 1, 1)
           : renderBox.localToGlobal(Offset.zero) & renderBox.size;
-      await ref.read(backupServiceProvider).shareBackup(
-        sharePositionOrigin: origin,
-      );
+      await ref
+          .read(backupServiceProvider)
+          .shareBackup(sharePositionOrigin: origin);
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Could not create or share the backup.');
@@ -413,20 +404,19 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
                 onChanged: (value) =>
                     setDialogState(() => recordsOnly = value ?? false),
                 title: const Text('Records only'),
-                subtitle: const Text(
-                  "Leave this device's settings unchanged",
-                ),
+                subtitle: const Text("Leave this device's settings unchanged"),
               ),
             ],
           ),
           actions: [
-            TextButton(
+            AppButton(
+              label: 'Cancel',
+              variant: AppButtonVariant.ghost,
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
             ),
-            FilledButton(
+            AppButton(
+              label: 'Restore',
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Restore'),
             ),
           ],
         ),

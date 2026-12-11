@@ -33,7 +33,7 @@ class CategoryGrid extends StatelessWidget {
         final categoryColor = scheme.categoryColors[index];
         return InkWell(
           onTap: () => onSelect(category),
-          borderRadius: AppRadius.mdAll,
+          borderRadius: AppRadius.fieldAll,
           child: AnimatedContainer(
             duration: AppMotion.duration(context, AppDuration.base),
             curve: AppMotion.curve(context, Curves.easeOutCubic),
@@ -41,7 +41,7 @@ class CategoryGrid extends StatelessWidget {
               color: isSelected
                   ? categoryColor.withValues(alpha: 0.16)
                   : scheme.surface,
-              borderRadius: AppRadius.mdAll,
+              borderRadius: AppRadius.fieldAll,
               border: Border.all(
                 color: isSelected ? categoryColor : scheme.border,
                 width: isSelected ? 2 : 1,

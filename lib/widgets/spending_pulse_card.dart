@@ -7,8 +7,8 @@ import '../services/merchant_anomaly_service.dart';
 import '../utils/design.dart';
 import '../utils/financial_period.dart';
 import '../utils/theme.dart';
-import 'glass_container.dart';
 import 'money_text.dart';
+import 'ui/app_card.dart';
 
 /// Compact insight card for the home screen.
 ///
@@ -65,11 +65,9 @@ class SpendingPulseCard extends StatelessWidget {
         AppSpacing.lg,
         0,
       ),
-      // The one glass surface left on the page: a soft shadow marks this as
-      // insight without competing with the summary card above it.
-      child: GlassContainer(
-        borderRadius: AppRadius.glass,
-        backgroundColor: scheme.surface,
+      // A single flat insight surface. It used to be the page's one glass
+      // card; the editorial system keeps every surface on the same paper.
+      child: AppCard(
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

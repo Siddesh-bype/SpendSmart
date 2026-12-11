@@ -14,6 +14,9 @@ import '../utils/theme.dart';
 import '../utils/validation.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/money_text.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_sheet.dart';
 import '../widgets/unsaved_changes.dart';
 
 class RecurringExpenseScreen extends ConsumerWidget {
@@ -37,45 +40,18 @@ class RecurringExpenseScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             child: Center(
-              child: Material(
-                color: scheme.ctaFill,
-                borderRadius: AppRadius.mdAll,
-                child: InkWell(
-                  borderRadius: AppRadius.mdAll,
-                  onTap: () => showModalBottomSheet(
-                    context: context,
-                    isScrollControlled: true,
-                    isDismissible: false,
-                    enableDrag: false,
-                    backgroundColor: Colors.transparent,
-                    builder: (_) => const _AddRecurringSheet(),
-                  ),
-                  child: AppTapTarget(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.add_rounded,
-                            size: 18,
-                            color: scheme.ctaText,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Text(
-                            'Add',
-                            style: TextStyle(
-                              color: scheme.ctaText,
-                              fontSize: AppType.body,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+              child: AppButton(
+                label: 'Add',
+                icon: Icons.add_rounded,
+                height: 40,
+                semanticLabel: 'Add Recurring Expense',
+                onPressed: () => showModalBottomSheet(
+                  context: context,
+                  isScrollControlled: true,
+                  isDismissible: false,
+                  enableDrag: false,
+                  backgroundColor: Colors.transparent,
+                  builder: (_) => const _AddRecurringSheet(),
                 ),
               ),
             ),
@@ -117,16 +93,11 @@ class _RecurringTile extends ConsumerWidget {
         }[item.frequency] ??
         'Monthly';
 
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(
-          color: item.isActive
-              ? catColor.withValues(alpha: 0.3)
-              : scheme.border,
-        ),
-      ),
+    return AppCard(
+      padding: EdgeInsets.zero,
+      borderColor: item.isActive
+          ? catColor.withValues(alpha: 0.3)
+          : scheme.border,
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         leading: Container(
@@ -153,10 +124,7 @@ class _RecurringTile extends ConsumerWidget {
         ),
         subtitle: Text(
           '$freqLabel - Next: ${DateFormat('d MMM yyyy').format(item.nextDue)}${item.isActive ? '' : ' · Paused'}',
-          style: TextStyle(
-            fontSize: AppType.caption,
-            color: scheme.muted,
-          ),
+          style: TextStyle(fontSize: AppType.caption, color: scheme.muted),
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
@@ -450,7 +418,10 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
     final sheet = Container(
       decoration: BoxDecoration(
         color: scheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: AppRadius.sheetTop,
+        border: Border(
+          top: BorderSide(color: scheme.border, width: AppStroke.hairline),
+        ),
       ),
       padding: EdgeInsets.fromLTRB(
         20,
@@ -463,37 +434,19 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.muted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+            AppSheetHeader(
+              title: _editing
+                  ? 'Edit Recurring Expense'
+                  : 'New Recurring Expense',
+              padding: EdgeInsets.zero,
+              trailing: IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Close',
+                color: scheme.muted,
+                onPressed: _saving
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
               ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _editing ? 'Edit Recurring Expense' : 'New Recurring Expense',
-                    style: const TextStyle(
-                      fontSize: AppType.title,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Close',
-                  color: scheme.muted,
-                  onPressed: _saving
-                      ? null
-                      : () => Navigator.of(context).maybePop(),
-                ),
-              ],
             ),
             const SizedBox(height: 20),
 
@@ -502,9 +455,6 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
               controller: _titleCtrl,
               decoration: InputDecoration(
                 labelText: 'Title (e.g. Netflix, Rent)',
-                border: OutlineInputBorder(
-                  borderRadius: AppRadius.mdAll,
-                ),
                 prefixIcon: const Icon(Icons.label_outline),
               ),
             ),
@@ -518,9 +468,6 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
               ),
               decoration: InputDecoration(
                 labelText: 'Amount',
-                border: OutlineInputBorder(
-                  borderRadius: AppRadius.mdAll,
-                ),
                 prefixIcon: const Icon(Icons.payments_outlined),
               ),
             ),
@@ -632,9 +579,6 @@ class _AddRecurringSheetState extends ConsumerState<_AddRecurringSheet> {
                   backgroundColor: scheme.ctaFill,
                   foregroundColor: scheme.ctaText,
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppRadius.mdAll,
-                  ),
                 ),
                 child: _saving
                     ? SizedBox(

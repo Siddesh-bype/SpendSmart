@@ -14,6 +14,9 @@ import '../utils/theme.dart';
 import '../utils/design.dart';
 import '../utils/validation.dart';
 import '../widgets/money_text.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_list_row.dart';
+import '../widgets/ui/app_sheet.dart';
 import '../widgets/unsaved_changes.dart';
 
 class AddGroupExpenseSheet extends ConsumerStatefulWidget {
@@ -144,8 +147,8 @@ class _AddGroupExpenseSheetState extends ConsumerState<AddGroupExpenseSheet> {
       return;
     }
 
-    final diff =
-        (amount - shareAmounts.fold<double>(0, (sum, v) => sum + v)).abs();
+    final diff = (amount - shareAmounts.fold<double>(0, (sum, v) => sum + v))
+        .abs();
     if (diff > 0.02) {
       setState(
         () => _errorMessage =
@@ -237,281 +240,183 @@ class _AddGroupExpenseSheetState extends ConsumerState<AddGroupExpenseSheet> {
 
     final sheet = Padding(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.muted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+            // Non-dismissible so drag/barrier cannot bypass the
+            // unsaved-changes guard; this is the visible way out and it
+            // routes through the guard via maybePop.
+            AppSheetHeader(
+              title: 'Add Expense',
+              onClose: () => Navigator.of(context).maybePop(),
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Add Expense',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.lg,
+                AppSpacing.xl,
+                AppSpacing.xl,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _descCtrl,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: InputDecoration(
+                      labelText: 'Description',
+                      hintText: 'e.g., Dinner at restaurant',
+                      prefixIcon: const Icon(Icons.description_outlined),
                     ),
                   ),
-                ),
-                // Non-dismissible so drag/barrier cannot bypass the
-                // unsaved-changes guard; this is the visible way out and it
-                // routes through the guard via maybePop.
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Close',
-                  color: scheme.muted,
-                  onPressed: _saving
-                      ? null
-                      : () => Navigator.of(context).maybePop(),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            TextField(
-              controller: _descCtrl,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: InputDecoration(
-                labelText: 'Description',
-                hintText: 'e.g., Dinner at restaurant',
-                prefixIcon: const Icon(Icons.description_outlined),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _amountCtrl,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              onChanged: (_) => _onAmountChanged(),
-              decoration: InputDecoration(
-                labelText: 'Amount ($currencySymbol)',
-                prefixIcon: const Icon(Icons.attach_money),
-              ),
-            ),
-            const SizedBox(height: 12),
-            // Date — mirrors the expense pickers (calendar icon + formatted
-            // day) so a past group bill is recorded on its actual day.
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                icon: Icon(
-                  Icons.calendar_today,
-                  size: 16,
-                  color: scheme.primary,
-                ),
-                label: Text(
-                  DateFormat('d MMM yyyy').format(_date),
-                  style: TextStyle(color: scheme.primary),
-                ),
-                style: OutlinedButton.styleFrom(
-                  side: BorderSide(color: scheme.border),
-                  shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                onPressed: _pickDate,
-              ),
-            ),
-            const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
-              initialValue: _paidBy,
-              decoration: InputDecoration(
-                labelText: 'Paid by',
-                prefixIcon: const Icon(Icons.person_outline),
-              ),
-              items: widget.group.participants.map((p) {
-                return DropdownMenuItem(
-                  value: p.id,
-                  child: Text(participantDisplayName(p.name)),
-                );
-              }).toList(),
-              onChanged: (v) => setState(() => _paidBy = v!),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      setState(() => _equalSplit = true);
-                      _onAmountChanged();
-                    },
-                    child: AppTapTarget(
-                      child: AnimatedContainer(
-                        duration: AppMotion.duration(
-                          context,
-                          const Duration(milliseconds: 200),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: _amountCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    onChanged: (_) => _onAmountChanged(),
+                    decoration: InputDecoration(
+                      labelText: 'Amount ($currencySymbol)',
+                      prefixIcon: const Icon(Icons.attach_money),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  // Date — mirrors the expense pickers (calendar icon + formatted
+                  // day) so a past group bill is recorded on its actual day.
+                  AppButton(
+                    label: DateFormat('d MMM yyyy').format(_date),
+                    icon: Icons.calendar_today,
+                    variant: AppButtonVariant.secondary,
+                    expand: true,
+                    onPressed: _pickDate,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  DropdownButtonFormField<String>(
+                    initialValue: _paidBy,
+                    decoration: InputDecoration(
+                      labelText: 'Paid by',
+                      prefixIcon: const Icon(Icons.person_outline),
+                    ),
+                    items: widget.group.participants.map((p) {
+                      return DropdownMenuItem(
+                        value: p.id,
+                        child: Text(participantDisplayName(p.name)),
+                      );
+                    }).toList(),
+                    onChanged: (v) => setState(() => _paidBy = v!),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment<bool>(
+                          value: true,
+                          label: Text('Equal Split'),
                         ),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: _equalSplit ? scheme.ctaFill : scheme.tint,
-                          borderRadius: const BorderRadius.horizontal(
-                            left: Radius.circular(12),
+                        ButtonSegment<bool>(
+                          value: false,
+                          label: Text('Custom'),
+                        ),
+                      ],
+                      selected: {_equalSplit},
+                      onSelectionChanged: (selection) {
+                        setState(() => _equalSplit = selection.first);
+                        if (selection.first) _onAmountChanged();
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  ...widget.group.participants.map((p) {
+                    final color = Color(p.avatarColorValue);
+                    return AppListRow(
+                      title: participantDisplayName(p.name),
+                      leading: CircleAvatar(
+                        radius: 14,
+                        backgroundColor: color,
+                        child: Text(
+                          participantInitial(p.name),
+                          style: TextStyle(
+                            color: Scheme.onAvatar(color),
+                            fontWeight: FontWeight.bold,
+                            fontSize: AppType.caption,
                           ),
                         ),
-                        child: Center(
-                          child: Text(
-                            'Equal Split',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: _equalSplit ? scheme.ctaText : scheme.ink,
-                              fontSize: AppType.label,
+                      ),
+                      trailing: SizedBox(
+                        width: 100,
+                        child: TextField(
+                          controller: _shareCtrls[p.id],
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          readOnly: _equalSplit,
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(fontSize: AppType.body),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.sm,
                             ),
                           ),
                         ),
                       ),
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      minHeight: 36,
+                    );
+                  }),
+                  if (!_equalSplit)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+                      child: Text(
+                        'Total: ${formatMoney(_totalShares, currency: currencySymbol, decimals: true)} / ${formatMoney(double.tryParse(_amountCtrl.text.trim()) ?? 0, currency: currencySymbol, decimals: true)}',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color:
+                              (_totalShares -
+                                          (double.tryParse(
+                                                _amountCtrl.text.trim(),
+                                              ) ??
+                                              0))
+                                      .abs() <
+                                  0.02
+                              ? scheme.success
+                              : scheme.error,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: _noteCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Note (optional)',
+                      prefixIcon: const Icon(Icons.note_outlined),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _equalSplit = false),
-                    child: AppTapTarget(
-                      child: AnimatedContainer(
-                        duration: AppMotion.duration(
-                          context,
-                          const Duration(milliseconds: 200),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: !_equalSplit ? scheme.ctaFill : scheme.tint,
-                          borderRadius: const BorderRadius.horizontal(
-                            right: Radius.circular(12),
-                          ),
-                        ),
-                        child: Center(
-                          child: Text(
-                            'Custom',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: !_equalSplit ? scheme.ctaText : scheme.ink,
-                              fontSize: AppType.label,
-                            ),
-                          ),
-                        ),
+                  const SizedBox(height: AppSpacing.xl),
+                  if (_errorMessage != null) ...[
+                    Text(
+                      _errorMessage!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
                       ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            ...widget.group.participants.map((p) {
-              final color = Color(p.avatarColorValue);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 14,
-                      backgroundColor: color,
-                      child: Text(
-                        participantInitial(p.name),
-                        style: TextStyle(
-                          color: Scheme.onAvatar(color),
-                          fontWeight: FontWeight.bold,
-                          fontSize: AppType.caption,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        participantDisplayName(p.name),
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 100,
-                      child: TextField(
-                        controller: _shareCtrls[p.id],
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        readOnly: _equalSplit,
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(fontSize: AppType.body),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
-                          ),
-                        ),
-                      ),
-                    ),
+                    const SizedBox(height: AppSpacing.sm),
                   ],
-                ),
-              );
-            }),
-            if (!_equalSplit)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(
-                  'Total: ${formatMoney(_totalShares, currency: currencySymbol, decimals: true)} / ${formatMoney(double.tryParse(_amountCtrl.text.trim()) ?? 0, currency: currencySymbol, decimals: true)}',
-                  style: TextStyle(
-                    fontSize: AppType.caption,
-                    color:
-                        (_totalShares -
-                                    (double.tryParse(_amountCtrl.text.trim()) ??
-                                        0))
-                                .abs() <
-                            0.02
-                        ? scheme.success
-                        : scheme.error,
-                    fontWeight: FontWeight.w600,
+                  AppButton(
+                    label: _saving ? 'Saving…' : 'Add Expense',
+                    expand: true,
+                    onPressed: _saving ? null : _save,
                   ),
-                ),
-              ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _noteCtrl,
-              decoration: InputDecoration(
-                labelText: 'Note (optional)',
-                prefixIcon: const Icon(Icons.note_outlined),
-              ),
-            ),
-            const SizedBox(height: 20),
-            if (_errorMessage != null) ...[
-              Text(
-                _errorMessage!,
-                style: TextStyle(color: scheme.error, fontSize: AppType.label),
-              ),
-              const SizedBox(height: 8),
-            ],
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _saving ? null : _save,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: scheme.ctaFill,
-                  foregroundColor: scheme.ctaText,
-                  shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-                ),
-                child: Text(
-                  _saving ? 'Saving…' : 'Add Expense',
-                  style: const TextStyle(
-                    fontSize: AppType.headline,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                ],
               ),
             ),
           ],

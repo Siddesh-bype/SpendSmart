@@ -23,6 +23,11 @@ import '../services/pdf_export_service.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
+import '../widgets/section_header.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_list_row.dart';
+import '../widgets/ui/app_sheet.dart';
 import '../widgets/unsaved_changes.dart';
 import 'pdf_import_screen.dart';
 import 'insights_screen.dart';
@@ -67,301 +72,251 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final settings = ref.watch(appSettingsProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Settings',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-      ),
+      appBar: AppBar(title: const Text('Settings')),
       body: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
           // ── App info card ──────────────────────────────────────────
           const _AppInfoCard(),
-          const SizedBox(height: 24),
+          const SizedBox(height: AppSpacing.xl),
 
-          _sectionTitle('Preferences'),
-          _tile(
-            icon: Icons.payments_outlined,
-            title: 'Currency',
-            subtitle: Text(settings.currency),
-            onTap: () => _editCurrency(context, ref, settings.currency),
-          ),
-          _tile(
-            icon: Icons.account_balance_wallet,
-            title: 'Monthly Budget',
-            subtitle: Text(
+          const SectionHeader(title: 'Preferences'),
+          _tileGroup([
+            _tile(
+              icon: Icons.payments_outlined,
+              title: 'Currency',
+              subtitle: settings.currency,
+              showDivider: true,
+              onTap: () => _editCurrency(context, ref, settings.currency),
+            ),
+            _tile(
+              icon: Icons.account_balance_wallet,
+              title: 'Monthly Budget',
               // Zero is the app-wide "unset" sentinel, not a real budget.
-              settings.monthlyBudget > 0
+              subtitle: settings.monthlyBudget > 0
                   ? '${settings.currency}${settings.monthlyBudget.toStringAsFixed(0)}'
                   : 'Not set',
+              showDivider: true,
+              onTap: () => _editBudget(context, ref, settings.monthlyBudget),
             ),
-            onTap: () => _editBudget(context, ref, settings.monthlyBudget),
-          ),
-          _tile(
-            icon: Icons.calendar_month_outlined,
-            title: 'Starting Day of Month',
-            subtitle: Text(
-              'Starts on the ${settings.startingDayOfMonth}${_ordinal(settings.startingDayOfMonth)}',
+            _tile(
+              icon: Icons.calendar_month_outlined,
+              title: 'Starting Day of Month',
+              subtitle:
+                  'Starts on the ${settings.startingDayOfMonth}${_ordinal(settings.startingDayOfMonth)}',
+              onTap: () =>
+                  _editStartingDay(context, ref, settings.startingDayOfMonth),
             ),
-            onTap: () =>
-                _editStartingDay(context, ref, settings.startingDayOfMonth),
-          ),
+          ]),
 
-          const SizedBox(height: 16),
-          _sectionTitle('Appearance'),
-          Builder(
-            builder: (context) {
-              final scheme = SchemeTheme.of(context);
-              final themeMeta = switch (settings.theme) {
-                'light' => (Icons.wb_sunny_outlined, 'Light'),
-                'dark' => (Icons.nightlight_outlined, 'Dark'),
-                _ => (Icons.brightness_auto, 'System'),
-              };
-              return _tile(
-                icon: Icons.palette_outlined,
-                title: 'Theme',
-                subtitle: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(themeMeta.$1, size: 14, color: scheme.muted),
-                    const SizedBox(width: 4),
-                    Text(
-                      themeMeta.$2,
-                      style: TextStyle(
-                        color: scheme.muted,
-                        fontSize: AppType.caption,
-                      ),
-                    ),
-                  ],
+          const SizedBox(height: AppSpacing.lg),
+          const SectionHeader(title: 'Appearance'),
+          _tileGroup([
+            Builder(
+              builder: (context) {
+                final themeLabel = switch (settings.theme) {
+                  'light' => 'Light',
+                  'dark' => 'Dark',
+                  _ => 'System',
+                };
+                return _tile(
+                  icon: Icons.palette_outlined,
+                  title: 'Theme',
+                  subtitle: themeLabel,
+                  onTap: () => _editTheme(context, ref, settings.theme),
+                );
+              },
+            ),
+          ]),
+
+          const SizedBox(height: AppSpacing.lg),
+          const SectionHeader(title: 'Planning'),
+          _tileGroup([
+            _tile(
+              icon: Icons.insights,
+              title: 'Spending Insights',
+              subtitle: 'Smart tips and spending analysis',
+              color: SchemeTheme.of(context).primary,
+              showDivider: true,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const InsightsScreen()),
+              ),
+            ),
+            _tile(
+              icon: Icons.people_alt_outlined,
+              title: 'Lend & Borrow',
+              subtitle: 'Track money you gave or owe',
+              color: SchemeTheme.of(context).primary,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const LendingScreen()),
+              ),
+            ),
+          ]),
+
+          const SizedBox(height: AppSpacing.lg),
+          const SectionHeader(title: 'Data & Import'),
+          _tileGroup([
+            _tile(
+              icon: Icons.picture_as_pdf,
+              title: 'Import Bank Statement (PDF)',
+              subtitle: 'Auto-import transactions from your bank PDF',
+              color: SchemeTheme.of(context).primary,
+              showDivider: true,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const PdfImportScreen()),
+              ),
+            ),
+            _tile(
+              icon: Icons.upload_file_rounded,
+              title: 'Import CSV',
+              subtitle: 'Import expenses from a SpendSmart or custom CSV file',
+              color: SchemeTheme.of(context).primary,
+              showDivider: true,
+              busy: _dataBusyAction == 'importCsv',
+              onTap: _dataBusy ? null : () => _importCSV(context, ref),
+            ),
+            _tile(
+              icon: Icons.backup_outlined,
+              title: 'Backup & Restore',
+              subtitle: 'Create or merge an offline JSON backup',
+              color: SchemeTheme.of(context).primary,
+              showDivider: true,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const BackupScreen()),
+              ),
+            ),
+            _tile(
+              icon: Icons.category_outlined,
+              title: 'Manage Categories',
+              subtitle: 'Create, rename, archive, or combine categories',
+              color: SchemeTheme.of(context).primary,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const CategoryManagerScreen(),
                 ),
-                onTap: () => _editTheme(context, ref, settings.theme),
-              );
-            },
-          ),
+              ),
+            ),
+          ]),
 
-          const SizedBox(height: 16),
-          _sectionTitle('Planning'),
-          _tile(
-            icon: Icons.insights,
-            title: 'Spending Insights',
-            subtitle: const Text('Smart tips and spending analysis'),
-            color: SchemeTheme.of(context).primary,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const InsightsScreen()),
+          const SizedBox(height: AppSpacing.lg),
+          const SectionHeader(title: 'Export'),
+          _tileGroup([
+            _tile(
+              icon: Icons.assessment_outlined,
+              title: 'Report Center',
+              subtitle: 'Configure and share date-to-date expense reports',
+              color: SchemeTheme.of(context).primary,
+              showDivider: true,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const ReportScreen()),
+              ),
             ),
-          ),
-          _tile(
-            icon: Icons.people_alt_outlined,
-            title: 'Lend & Borrow',
-            subtitle: const Text('Track money you gave or owe'),
-            color: SchemeTheme.of(context).primary,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const LendingScreen()),
+            _tile(
+              icon: Icons.picture_as_pdf,
+              title: 'Export to PDF',
+              subtitle: 'Professional expense report with charts',
+              color: SchemeTheme.of(context).muted,
+              showDivider: true,
+              busy: _dataBusyAction == 'exportPdf',
+              onTap: _dataBusy
+                  ? null
+                  : () => _exportPDF(context, ref, settings.currency),
             ),
-          ),
-
-          const SizedBox(height: 16),
-          _sectionTitle('Data & Import'),
-          _tile(
-            icon: Icons.picture_as_pdf,
-            title: 'Import Bank Statement (PDF)',
-            subtitle: const Text('Auto-import transactions from your bank PDF'),
-            color: SchemeTheme.of(context).primary,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const PdfImportScreen()),
+            _tile(
+              icon: Icons.table_chart,
+              title: 'Export to CSV',
+              subtitle: 'Save expenses as a spreadsheet',
+              color: SchemeTheme.of(context).muted,
+              showDivider: true,
+              busy: _dataBusyAction == 'exportCsv',
+              onTap: _dataBusy ? null : () => _exportCSV(context, ref),
             ),
-          ),
-          _tile(
-            icon: Icons.upload_file_rounded,
-            title: 'Import CSV',
-            subtitle: const Text(
-              'Import expenses from a SpendSmart or custom CSV file',
+            _tile(
+              icon: Icons.share_rounded,
+              title: 'Share CSV Report',
+              subtitle: 'Send expense data via WhatsApp, email, etc.',
+              color: SchemeTheme.of(context).muted,
+              busy: _dataBusyAction == 'shareCsv',
+              onTap: _dataBusy ? null : () => _shareCSV(context, ref),
             ),
-            color: SchemeTheme.of(context).primary,
-            busy: _dataBusyAction == 'importCsv',
-            onTap: _dataBusy ? null : () => _importCSV(context, ref),
-          ),
-          _tile(
-            icon: Icons.backup_outlined,
-            title: 'Backup & Restore',
-            subtitle: const Text('Create or merge an offline JSON backup'),
-            color: SchemeTheme.of(context).primary,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const BackupScreen()),
-            ),
-          ),
-          _tile(
-            icon: Icons.category_outlined,
-            title: 'Manage Categories',
-            subtitle: const Text(
-              'Create, rename, archive, or combine categories',
-            ),
-            color: SchemeTheme.of(context).primary,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const CategoryManagerScreen()),
-            ),
-          ),
-
-          const SizedBox(height: 16),
-          _sectionTitle('Export'),
-          _tile(
-            icon: Icons.assessment_outlined,
-            title: 'Report Center',
-            subtitle: const Text(
-              'Configure and share date-to-date expense reports',
-            ),
-            color: SchemeTheme.of(context).primary,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const ReportScreen()),
-            ),
-          ),
-          _tile(
-            icon: Icons.picture_as_pdf,
-            title: 'Export to PDF',
-            subtitle: const Text('Professional expense report with charts'),
-            color: SchemeTheme.of(context).muted,
-            busy: _dataBusyAction == 'exportPdf',
-            onTap: _dataBusy
-                ? null
-                : () => _exportPDF(context, ref, settings.currency),
-          ),
-          _tile(
-            icon: Icons.table_chart,
-            title: 'Export to CSV',
-            subtitle: const Text('Save expenses as a spreadsheet'),
-            color: SchemeTheme.of(context).muted,
-            busy: _dataBusyAction == 'exportCsv',
-            onTap: _dataBusy ? null : () => _exportCSV(context, ref),
-          ),
-          _tile(
-            icon: Icons.share_rounded,
-            title: 'Share CSV Report',
-            subtitle: const Text('Send expense data via WhatsApp, email, etc.'),
-            color: SchemeTheme.of(context).muted,
-            busy: _dataBusyAction == 'shareCsv',
-            onTap: _dataBusy ? null : () => _shareCSV(context, ref),
-          ),
+          ]),
 
           // Safe-area padding replaces the old 160px FAB spacer.
-          const SizedBox(height: 16),
-          _sectionTitle('Danger Zone'),
-          _tile(
-            icon: Icons.delete_forever_outlined,
-            title: 'Erase all data',
-            subtitle: const Text('Permanently delete all local data'),
-            busy: _dataBusyAction == 'erase',
-            onTap: _dataBusy ? null : () => _confirmEraseAll(context, ref),
-            danger: true,
+          const SizedBox(height: AppSpacing.lg),
+          const SectionHeader(title: 'Danger Zone'),
+          AppCard(
+            padding: EdgeInsets.zero,
+            borderColor: SchemeTheme.of(context).error.withValues(alpha: 0.6),
+            child: Column(
+              children: [
+                _tile(
+                  icon: Icons.delete_forever_outlined,
+                  title: 'Erase all data',
+                  subtitle: 'Permanently delete all local data',
+                  busy: _dataBusyAction == 'erase',
+                  onTap: _dataBusy
+                      ? null
+                      : () => _confirmEraseAll(context, ref),
+                  danger: true,
+                ),
+              ],
+            ),
           ),
-          SizedBox(height: 16 + MediaQuery.of(context).padding.bottom),
+          SizedBox(
+            height: AppSpacing.lg + MediaQuery.of(context).padding.bottom,
+          ),
         ],
       ),
     );
   }
 
-  Widget _sectionTitle(String title) => Builder(
-    builder: (context) {
-      final scheme = SchemeTheme.of(context);
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Text(
-          title.toUpperCase(),
-          style: TextStyle(
-            color: scheme.muted,
-            fontWeight: FontWeight.bold,
-            fontSize: AppType.label,
-            letterSpacing: 1.2,
-          ),
-        ),
-      );
-    },
+  /// One section's rows on a single flat card, divided by hairlines.
+  Widget _tileGroup(List<Widget> tiles) => AppCard(
+    padding: EdgeInsets.zero,
+    child: Column(children: tiles),
   );
 
-  /// Settings list tile. [danger] is the destructive variant: error-tinted
-  /// outline plus error text AND icon, so the danger is never carried by
-  /// color alone.
+  /// Settings list row. [danger] is the destructive variant: an error-tinted
+  /// card outline (applied by the caller) plus an error icon and chevron, so
+  /// the danger is never carried by color alone.
   Widget _tile({
     required IconData icon,
     required String title,
-    Widget? subtitle,
+    String? subtitle,
     VoidCallback? onTap,
     Color? color,
     bool danger = false,
     bool busy = false,
+    bool showDivider = false,
   }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Builder(
-        builder: (context) {
-          final scheme = SchemeTheme.of(context);
-          final iconColor = danger ? scheme.error : (color ?? scheme.primary);
+    return Builder(
+      builder: (context) {
+        final scheme = SchemeTheme.of(context);
+        final iconColor = danger ? scheme.error : (color ?? scheme.primary);
 
-          return Container(
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: AppRadius.mdAll,
-              border: Border.all(
-                color: danger
-                    ? scheme.error.withValues(alpha: 0.6)
-                    : scheme.border,
-              ),
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: ListTile(
-                leading: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: danger
-                        ? scheme.error.withValues(alpha: 0.12)
-                        : scheme.tint,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, color: iconColor, size: 22),
-                ),
-                title: Text(
-                  title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: danger ? scheme.error : scheme.ink,
-                  ),
-                ),
-                subtitle: subtitle != null
-                    ? DefaultTextStyle(
-                        style: TextStyle(
-                          color: scheme.muted,
-                          fontSize: AppType.caption,
-                        ),
-                        child: subtitle,
-                      )
-                    : null,
-                trailing: busy
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : onTap != null
-                    ? Icon(
-                        Icons.chevron_right,
-                        color: danger ? scheme.error : scheme.muted,
-                      )
-                    : null,
-                onTap: onTap,
-                shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-              ),
-            ),
-          );
-        },
-      ),
+        return AppListRow(
+          title: title,
+          subtitle: subtitle,
+          leading: AppIconTile(icon: icon, color: iconColor),
+          trailing: busy
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : danger && onTap != null
+              ? Icon(Icons.chevron_right, color: scheme.error)
+              : null,
+          onTap: onTap,
+          showDivider: showDivider,
+        );
+      },
     );
   }
 
@@ -419,41 +374,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   style: Theme.of(sheetContext).textTheme.bodyMedium,
                 ),
                 const SizedBox(height: AppSpacing.lg),
+                // Kept as a raw ElevatedButton: AppButton has no autofocus,
+                // and Cancel must stay the default-focused action.
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
                     autofocus: true,
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                      backgroundColor: scheme.ctaFill,
-                      foregroundColor: scheme.ctaText,
-                    ),
                     onPressed: () => Navigator.pop(sheetContext, false),
-                    child: const Text(
-                      'Cancel',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    child: const Text('Cancel'),
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                      backgroundColor: scheme.error,
-                      foregroundColor: Theme.of(
-                        sheetContext,
-                      ).colorScheme.onError,
-                    ),
-                    onPressed: () => Navigator.pop(sheetContext, true),
-                    child: const Text(
-                      'Erase everything',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
+                AppButton(
+                  label: 'Erase everything',
+                  variant: AppButtonVariant.danger,
+                  expand: true,
+                  onPressed: () => Navigator.pop(sheetContext, true),
                 ),
                 const SizedBox(height: AppSpacing.lg),
               ],
@@ -569,9 +505,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
           backgroundColor: SchemeTheme.of(context).error,
           behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: AppRadius.mdAll,
-          ),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.cardAll),
         ),
       );
       return;
@@ -592,35 +526,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               'Found ${result!.imported.length} transactions to import.$skippedInfo',
             ),
             if (result.errors.isNotEmpty) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 '${result.errors.length} row(s) had errors and will be skipped.',
-                style: TextStyle(
-                  fontSize: AppType.caption,
-                  color: SchemeTheme.of(context).warning,
+                style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
+                  color: SchemeTheme.of(ctx).warning,
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            const Text(
+            const SizedBox(height: AppSpacing.md),
+            Text(
               'Existing or repeated matching transactions will be skipped. Continue?',
-              style: TextStyle(fontSize: AppType.label),
+              style: Theme.of(ctx).textTheme.bodySmall,
             ),
           ],
         ),
         actions: [
-          TextButton(
+          AppButton(
+            label: 'Cancel',
+            variant: AppButtonVariant.ghost,
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: SchemeTheme.of(context).ctaFill,
-              foregroundColor: SchemeTheme.of(context).ctaText,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Import'),
-          ),
+          AppButton(label: 'Import', onPressed: () => Navigator.pop(ctx, true)),
         ],
       ),
     );
@@ -653,7 +580,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ),
         backgroundColor: SchemeTheme.of(context).success,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardAll),
       ),
     );
   }
@@ -801,15 +728,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final c in ['₹', '\$', '€', '£', '¥'])
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(c),
+            AppListRow(
+              title: c,
+              // A null trailing would fall back to the automatic chevron.
               trailing: c == current
                   ? Icon(
                       Icons.check,
                       color: SchemeTheme.of(sheetContext).primary,
                     )
-                  : null,
+                  : const SizedBox.shrink(),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
               onTap: () {
                 ref.read(appSettingsProvider.notifier).updateCurrency(c);
                 Navigator.pop(sheetContext);
@@ -873,15 +801,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           itemCount: 28,
           itemBuilder: (context, index) {
             final day = index + 1;
-            return ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text('Day $day'),
+            return AppListRow(
+              title: 'Day $day',
+              // A null trailing would fall back to the automatic chevron.
               trailing: day == current
                   ? Icon(
                       Icons.check,
                       color: SchemeTheme.of(sheetContext).primary,
                     )
-                  : null,
+                  : const SizedBox.shrink(),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
               onTap: () {
                 ref.read(appSettingsProvider.notifier).updateStartingDay(day);
                 Navigator.pop(sheetContext);
@@ -906,16 +835,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final t in options)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(t.$3, color: SchemeTheme.of(sheetContext).primary),
-              title: Text(t.$2),
+            AppListRow(
+              title: t.$2,
+              leading: AppIconTile(icon: t.$3),
+              // A null trailing would fall back to the automatic chevron.
               trailing: current == t.$1
                   ? Icon(
                       Icons.check,
                       color: SchemeTheme.of(sheetContext).primary,
                     )
-                  : null,
+                  : const SizedBox.shrink(),
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
               onTap: () {
                 ref.read(appSettingsProvider.notifier).updateTheme(t.$1);
                 Navigator.pop(sheetContext);
@@ -961,55 +891,30 @@ class _AppInfoCardState extends State<_AppInfoCard> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = SchemeTheme.of(context);
+    final theme = Theme.of(context);
 
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: SchemeTheme.of(context).surface,
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(color: SchemeTheme.of(context).border),
-      ),
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
         children: [
-          Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: SchemeTheme.of(context).primary.withValues(alpha: 0.3),
-                  blurRadius: 16,
-                  spreadRadius: 2,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Image.asset(
-                'assets/images/logo.png',
-                width: 80,
-                height: 80,
-              ),
-            ),
+          ClipRRect(
+            borderRadius: AppRadius.cardAll,
+            child: Image.asset('assets/images/logo.png', width: 80, height: 80),
           ),
-          const SizedBox(height: 16),
-          const Text(
-            'SpendSmart',
-            style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.lg),
+          Text('SpendSmart', style: theme.textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.xs),
           FutureBuilder<PackageInfo>(
             future: _packageInfoFuture, // cached — not recreated on rebuild
             builder: (context, snapshot) => Text(
               'v${snapshot.data?.version ?? '2.1.0'}',
-              style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
+              style: theme.textTheme.labelMedium,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.sm),
           Text(
             'Your personal expense tracker',
-            style: TextStyle(color: scheme.muted, fontSize: AppType.label),
+            style: theme.textTheme.bodySmall,
             textAlign: TextAlign.center,
           ),
         ],
@@ -1143,73 +1048,40 @@ class _SettingsEditSheetState extends State<_SettingsEditSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = SchemeTheme.of(context);
-    final sheet = Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
-        left: AppSpacing.xl,
-        right: AppSpacing.xl,
-        top: AppSpacing.xl,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    final sheet = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppSheetHeader(
+          title: widget.title,
+          showGrabber: true,
+          onClose: widget.hasChanges != null && !_saving
+              ? () => Navigator.of(context).maybePop()
+              : null,
+        ),
+        Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.of(context).viewInsets.bottom + AppSpacing.lg,
+            left: AppSpacing.xl,
+            right: AppSpacing.xl,
+            top: AppSpacing.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  widget.title,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                ),
+              widget.content(context),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: widget.buttonLabel,
+                expand: true,
+                loading: _saving,
+                onPressed: _saving ? null : _handleConfirm,
               ),
-              if (widget.hasChanges != null)
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Close',
-                  color: scheme.muted,
-                  onPressed: _saving
-                      ? null
-                      : () => Navigator.of(context).maybePop(),
-                ),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
-          widget.content(context),
-          const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                backgroundColor: scheme.ctaFill,
-                foregroundColor: scheme.ctaText,
-              ),
-              onPressed: _saving ? null : _handleConfirm,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_saving) ...[
-                    const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                  ],
-                  Text(
-                    widget.buttonLabel,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-        ],
-      ),
+        ),
+      ],
     );
     final hasChanges = widget.hasChanges;
     if (hasChanges == null) return sheet;

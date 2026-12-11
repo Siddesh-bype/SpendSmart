@@ -18,6 +18,10 @@ import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
 import '../widgets/money_text.dart';
+import '../widgets/section_header.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_list_row.dart';
 import '../widgets/unsaved_changes.dart';
 
 class AddExpenseScreen extends ConsumerStatefulWidget {
@@ -40,6 +44,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   DateTime _selectedDate = DateTime.now();
   String _merchantText = '';
   bool _splitWithFriend = false;
+
   /// Set once this form's expense row has been persisted. A later Save tap
   /// (for example while the split-slip Retry snackbar is still up) must retry
   /// only the slip, never insert a second, duplicate expense.
@@ -141,7 +146,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         .read(merchantNotifierProvider.notifier)
         .lookupCategory(title);
     final suggestion =
-        memory ?? _merchantCategories[title.toLowerCase()] ?? _confidentGuess(title);
+        memory ??
+        _merchantCategories[title.toLowerCase()] ??
+        _confidentGuess(title);
     return suggestion;
   }
 
@@ -166,16 +173,16 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       prefixIcon: prefixIcon,
       suffixIcon: suffixIcon,
       border: OutlineInputBorder(
-        borderRadius: AppRadius.mdAll,
-        borderSide: BorderSide(color: scheme.border),
+        borderRadius: AppRadius.fieldAll,
+        borderSide: BorderSide(color: scheme.border, width: AppStroke.hairline),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: AppRadius.mdAll,
-        borderSide: BorderSide(color: scheme.border, width: 1.5),
+        borderRadius: AppRadius.fieldAll,
+        borderSide: BorderSide(color: scheme.border, width: AppStroke.hairline),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: AppRadius.mdAll,
-        borderSide: BorderSide(color: scheme.focus, width: 2),
+        borderRadius: AppRadius.fieldAll,
+        borderSide: BorderSide(color: scheme.focus, width: 1.5),
       ),
     );
   }
@@ -205,13 +212,13 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             prefixIcon: const Icon(Icons.search),
             suffixIcon: _categoryQuery.isEmpty
                 ? null
-                : IconButton(
+                : AppIconButton(
+                    icon: Icons.close,
                     tooltip: 'Clear category search',
                     onPressed: () {
                       _categorySearchCtrl.clear();
                       setState(() => _categoryQuery = '');
                     },
-                    icon: const Icon(Icons.close),
                   ),
           ),
         ),
@@ -219,7 +226,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         if (builtIns.isEmpty && customs.isEmpty)
           Text(
             'No matching categories. Add a custom category in Settings.',
-            style: TextStyle(color: scheme.muted),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: scheme.muted),
           )
         else
           GridView.count(
@@ -236,7 +245,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                   name: category.displayName,
                   icon: category.icon,
                   color: scheme.categoryColors[category.index],
-                  selected: _selectedCustomCategoryId == null &&
+                  selected:
+                      _selectedCustomCategoryId == null &&
                       _selectedCategory == category,
                   onTap: () => setState(() {
                     _selectedCategory = category;
@@ -262,13 +272,14 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         const SizedBox(height: AppSpacing.sm),
         Align(
           alignment: Alignment.centerLeft,
-          child: TextButton.icon(
+          child: AppButton(
+            label: 'Add or combine categories',
+            icon: Icons.add,
+            variant: AppButtonVariant.ghost,
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const CategoryManagerScreen()),
             ),
-            icon: const Icon(Icons.add),
-            label: const Text('Add or combine categories'),
           ),
         ),
       ],
@@ -284,15 +295,19 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
     required VoidCallback onTap,
   }) {
     final scheme = SchemeTheme.of(context);
+    final theme = Theme.of(context);
     return InkWell(
       onTap: onTap,
-      borderRadius: AppRadius.mdAll,
+      borderRadius: AppRadius.fieldAll,
       child: AnimatedContainer(
         duration: AppMotion.duration(context, AppDuration.base),
         decoration: BoxDecoration(
           color: selected ? color.withValues(alpha: 0.16) : scheme.surface,
-          borderRadius: AppRadius.mdAll,
-          border: Border.all(color: selected ? color : scheme.border, width: selected ? 2 : 1),
+          borderRadius: AppRadius.fieldAll,
+          border: Border.all(
+            color: selected ? color : scheme.border,
+            width: selected ? 2 : AppStroke.hairline,
+          ),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -307,9 +322,8 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: theme.textTheme.labelMedium?.copyWith(
                   color: selected ? color : scheme.ink,
-                  fontSize: AppType.caption,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),
@@ -521,6 +535,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = SchemeTheme.of(context);
+    final theme = Theme.of(context);
 
     final settings = ref.watch(appSettingsProvider);
     _syncMerchantIndex(ref.watch(expenseProvider));
@@ -544,12 +559,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         suggestion != _selectedCategory;
 
     final scaffold = Scaffold(
-      appBar: AppBar(
-        title: const Text(
-          'Add Expense',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-      ),
+      appBar: AppBar(title: const Text('Add Expense')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
@@ -568,22 +578,23 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 fontWeight: FontWeight.bold,
                 color: scheme.ink,
               ),
-              decoration: _inputDecoration(
-                scheme: scheme,
-                label: 'Amount',
-                labelStyle: TextStyle(
-                  color: scheme.muted,
-                  fontSize: AppType.headline,
-                ),
-              ).copyWith(
-                errorText: _amountError,
-                prefixText: '${settings.currency} ',
-                prefixStyle: TextStyle(
-                  fontSize: AppType.display,
-                  fontWeight: FontWeight.bold,
-                  color: scheme.primary,
-                ),
-              ),
+              decoration:
+                  _inputDecoration(
+                    scheme: scheme,
+                    label: 'Amount',
+                    labelStyle: TextStyle(
+                      color: scheme.muted,
+                      fontSize: AppType.headline,
+                    ),
+                  ).copyWith(
+                    errorText: _amountError,
+                    prefixText: '${settings.currency} ',
+                    prefixStyle: TextStyle(
+                      fontSize: AppType.display,
+                      fontWeight: FontWeight.bold,
+                      color: scheme.primary,
+                    ),
+                  ),
             ),
             const SizedBox(height: AppSpacing.lg),
 
@@ -616,7 +627,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                       onEditingComplete: onEditingComplete,
                       onChanged: (v) => setState(() => _merchantText = v),
                       textInputAction: TextInputAction.next,
-                      style: TextStyle(color: scheme.ink),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(color: scheme.ink),
                       decoration: _inputDecoration(
                         scheme: scheme,
                         label: 'Merchant / Title',
@@ -632,8 +645,13 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                 return Align(
                   alignment: Alignment.topLeft,
                   child: Material(
-                    elevation: 8,
-                    borderRadius: AppRadius.mdAll,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: AppRadius.cardAll,
+                      side: BorderSide(
+                        color: scheme.border,
+                        width: AppStroke.hairline,
+                      ),
+                    ),
                     color: scheme.surface,
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 240),
@@ -658,18 +676,19 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                                   ),
                             title: Text(
                               option,
-                              style: TextStyle(
-                                fontSize: AppType.body,
-                                color: scheme.ink,
-                              ),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: scheme.ink),
                             ),
                             subtitle: cat != null
                                 ? Text(
                                     cat.displayName,
-                                    style: TextStyle(
-                                      fontSize: AppType.caption,
-                                      color: scheme.categoryColors[cat.index],
-                                    ),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .labelMedium
+                                        ?.copyWith(
+                                          color:
+                                              scheme.categoryColors[cat.index],
+                                        ),
                                   )
                                 : null,
                             onTap: () => onSelected(option),
@@ -686,107 +705,72 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             // Explicit-accept suggestion row (merchant-memory / classifier).
             if (showSuggestion) ...[
               const SizedBox(height: AppSpacing.sm),
-              Material(
-                color: scheme.surface,
-                borderRadius: AppRadius.mdAll,
-                child: InkWell(
-                  borderRadius: AppRadius.mdAll,
-                   onTap: () => setState(() {
-                     _selectedCategory = suggestion;
-                     _selectedCustomCategoryId = null;
-                     _categoryError = null;
-                   }),
-                  child: AppTapTarget(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                        vertical: AppSpacing.sm,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: AppRadius.mdAll,
-                        border: Border.all(color: scheme.border),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            suggestion.icon,
-                            size: 18,
-                            color: scheme.categoryColors[suggestion.index],
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Text(
-                              'Use ${suggestion.displayName} instead?',
-                              style: TextStyle(
-                                fontSize: AppType.body,
-                                fontWeight: FontWeight.w600,
-                                color: scheme.primary,
-                              ),
-                            ),
-                          ),
-                          Icon(
-                            Icons.north_east_rounded,
-                            size: 16,
-                            color: scheme.muted,
-                          ),
-                        ],
-                      ),
-                    ),
+              AppCard(
+                padding: EdgeInsets.zero,
+                onTap: () => setState(() {
+                  _selectedCategory = suggestion;
+                  _selectedCustomCategoryId = null;
+                  _categoryError = null;
+                }),
+                child: AppListRow(
+                  title: 'Use ${suggestion.displayName} instead?',
+                  leading: AppIconTile(
+                    icon: suggestion.icon,
+                    color: scheme.categoryColors[suggestion.index],
+                  ),
+                  trailing: Icon(
+                    Icons.north_east_rounded,
+                    size: 16,
+                    color: scheme.muted,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.sm,
                   ),
                 ),
               ),
             ],
 
             const SizedBox(height: AppSpacing.xl),
-            Text(
-              'Category',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: AppType.body,
-                color: scheme.ink,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-             if (_selectedCategory != null || _selectedCustomCategoryId != null)
-               Semantics(
-                 button: true,
-                 label:
-                     'Selected category, tap to clear',
-                 child: SizedBox(
+            const SectionHeader(title: 'Category'),
+            if (_selectedCategory != null || _selectedCustomCategoryId != null)
+              Semantics(
+                button: true,
+                label: 'Selected category, tap to clear',
+                child: SizedBox(
                   height: 48,
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: InputChip(
                       materialTapTargetSize: MaterialTapTargetSize.padded,
-                         avatar: Icon(
-                          selectedCustomCategory == null
-                              ? _selectedCategory!.icon
-                              : selectedCustomCategory.icon,
-                         size: 18,
-                          color: selectedCustomCategory == null
-                              ? scheme.categoryColors[_selectedCategory!.index]
-                              : scheme.readableOnSurface(
-                                  selectedCustomCategory.color,
-                                ),
-                       ),
-                       label: Text(
-                          selectedCustomCategory == null
-                              ? _selectedCategory!.displayName
-                              : selectedCustomCategory.name,
-                       ),
-                      labelStyle: TextStyle(
-                        fontSize: AppType.body,
+                      avatar: Icon(
+                        selectedCustomCategory == null
+                            ? _selectedCategory!.icon
+                            : selectedCustomCategory.icon,
+                        size: 18,
+                        color: selectedCustomCategory == null
+                            ? scheme.categoryColors[_selectedCategory!.index]
+                            : scheme.readableOnSurface(
+                                selectedCustomCategory.color,
+                              ),
+                      ),
+                      label: Text(
+                        selectedCustomCategory == null
+                            ? _selectedCategory!.displayName
+                            : selectedCustomCategory.name,
+                      ),
+                      labelStyle: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: scheme.ink,
                       ),
                       backgroundColor: scheme.surface,
                       side: BorderSide(
-                          color: selectedCustomCategory == null
-                              ? scheme.categoryColors[_selectedCategory!.index]
-                              : scheme.readableOnSurface(
-                                  selectedCustomCategory.color,
-                                ),
-                        width: 1.5,
+                        color: selectedCustomCategory == null
+                            ? scheme.categoryColors[_selectedCategory!.index]
+                            : scheme.readableOnSurface(
+                                selectedCustomCategory.color,
+                              ),
+                        width: AppStroke.hairline,
                       ),
                       deleteIcon: Icon(
                         Icons.close_rounded,
@@ -802,38 +786,30 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                       }),
                       onDeleted: () => setState(() {
                         // Clearing re-arms suggestion; merchant text untouched.
-                         _selectedCategory = null;
-                         _selectedCustomCategoryId = null;
-                       }),
+                        _selectedCategory = null;
+                        _selectedCustomCategoryId = null;
+                      }),
                     ),
                   ),
                 ),
               )
             else
-               _buildCategoryPicker(context, customCategories, scheme),
+              _buildCategoryPicker(context, customCategories, scheme),
             if (_categoryError != null) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(
                 _categoryError!,
-                style: TextStyle(color: scheme.error, fontSize: AppType.label),
+                style: theme.textTheme.bodySmall?.copyWith(color: scheme.error),
               ),
             ],
             const SizedBox(height: AppSpacing.xl),
 
             // Date picker
-            OutlinedButton.icon(
-              icon: Icon(Icons.calendar_today, color: scheme.primary),
-              label: Text(
-                DateFormat('dd/MM/yyyy').format(_selectedDate),
-                style: TextStyle(color: scheme.primary),
-              ),
-              style: OutlinedButton.styleFrom(
-                side: BorderSide(color: scheme.border),
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppRadius.mdAll,
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
+            AppButton(
+              label: DateFormat('dd/MM/yyyy').format(_selectedDate),
+              icon: Icons.calendar_today,
+              variant: AppButtonVariant.secondary,
+              expand: true,
               onPressed: () async {
                 final dt = await showDatePicker(
                   context: context,
@@ -850,7 +826,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             TextField(
               controller: _noteCtrl,
               textInputAction: TextInputAction.done,
-              style: TextStyle(color: scheme.ink),
+              style: theme.textTheme.bodyMedium?.copyWith(color: scheme.ink),
               decoration: _inputDecoration(
                 scheme: scheme,
                 label: 'Note (Optional)',
@@ -858,34 +834,26 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             ),
             const SizedBox(height: AppSpacing.lg),
 
-            Material(
-              color: scheme.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: AppRadius.mdAll,
-                side: BorderSide(
-                  color: _splitWithFriend ? scheme.primary : scheme.border,
-                  width: _splitWithFriend ? 1.5 : 1,
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
+            AppCard(
+              padding: EdgeInsets.zero,
+              borderColor: _splitWithFriend ? scheme.primary : scheme.border,
               child: Column(
                 children: [
                   SwitchListTile(
                     contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
+                      horizontal: AppSpacing.lg,
+                      vertical: AppSpacing.xs,
                     ),
                     title: Text(
                       'Split with friend',
-                      style: TextStyle(
+                      style: theme.textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: scheme.ink,
                       ),
                     ),
                     subtitle: Text(
                       'Record this as a lending slip',
-                      style: TextStyle(
-                        fontSize: AppType.caption,
+                      style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.muted,
                       ),
                     ),
@@ -914,14 +882,21 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                     curve: AppMotion.curve(context, Curves.easeInOut),
                     child: _splitWithFriend
                         ? Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.lg,
+                              0,
+                              AppSpacing.lg,
+                              AppSpacing.lg,
+                            ),
                             child: Column(
                               children: [
                                 Divider(height: 1, color: scheme.border),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: AppSpacing.md),
                                 TextField(
                                   controller: _friendNameCtrl,
-                                  style: TextStyle(color: scheme.ink),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: scheme.ink,
+                                  ),
                                   textCapitalization: TextCapitalization.words,
                                   decoration: _inputDecoration(
                                     scheme: scheme,
@@ -933,18 +908,19 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 12),
+                                const SizedBox(height: AppSpacing.md),
                                 TextField(
                                   controller: _splitAmountCtrl,
                                   keyboardType:
                                       const TextInputType.numberWithOptions(
                                         decimal: true,
                                       ),
-                                  style: TextStyle(color: scheme.ink),
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    color: scheme.ink,
+                                  ),
                                   decoration: _inputDecoration(
                                     scheme: scheme,
-                                    label:
-                                        'Their share (${settings.currency})',
+                                    label: 'Their share (${settings.currency})',
                                     hint: 'Amount friend owes you',
                                     prefixIcon: Icon(
                                       Icons.payments_outlined,
@@ -952,7 +928,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 8),
+                                const SizedBox(height: AppSpacing.sm),
                                 Row(
                                   children: [
                                     Icon(
@@ -960,14 +936,12 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
                                       size: 14,
                                       color: scheme.muted,
                                     ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: AppSpacing.xs + 2),
                                     Expanded(
                                       child: Text(
                                         'A lending record will be created: friend owes you this amount',
-                                        style: TextStyle(
-                                          fontSize: AppType.caption,
-                                          color: scheme.muted,
-                                        ),
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(color: scheme.muted),
                                       ),
                                     ),
                                   ],
@@ -981,31 +955,14 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
               ),
             ),
 
-            const SizedBox(height: 32),
+            const SizedBox(height: AppSpacing.xxl),
 
             // Save button (theme CTA pill)
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                backgroundColor: scheme.ctaFill,
-                foregroundColor: scheme.ctaText,
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppRadius.mdAll,
-                ),
-              ),
+            AppButton(
+              label: 'Save Expense',
+              expand: true,
+              loading: _saving,
               onPressed: _saving ? null : _save,
-              child: _saving
-                  ? const SizedBox.square(
-                      dimension: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Text(
-                      'Save Expense',
-                      style: const TextStyle(
-                        fontSize: AppType.headline,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
             ),
           ],
         ),

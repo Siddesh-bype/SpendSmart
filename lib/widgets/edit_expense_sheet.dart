@@ -12,6 +12,7 @@ import '../utils/design.dart';
 import '../utils/date_extension.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
+import 'ui/app_sheet.dart';
 import 'unsaved_changes.dart';
 
 /// Shared edit bottom sheet used by both HomeScreen and TransactionsScreen
@@ -93,20 +94,18 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Header
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text('Edit Expense', style: theme.textTheme.titleLarge),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Close',
-                  // maybePop, not pop: the sheet is guarded, and pop would
-                  // discard typed input without asking.
-                  onPressed: _saving
-                      ? null
-                      : () => Navigator.of(context).maybePop(),
-                ),
-              ],
+            AppSheetHeader(
+              title: 'Edit Expense',
+              padding: EdgeInsets.zero,
+              trailing: IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Close',
+                // maybePop, not pop: the sheet is guarded, and pop would
+                // discard typed input without asking.
+                onPressed: _saving
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
+              ),
             ),
             const SizedBox(height: AppSpacing.md),
 
@@ -125,11 +124,6 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
                 prefixText: '$currency ',
                 labelText: 'Amount',
                 errorText: _amountError,
-                border: OutlineInputBorder(borderRadius: AppRadius.mdAll),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: AppRadius.mdAll,
-                  borderSide: BorderSide(color: scheme.focus, width: 2),
-                ),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -141,11 +135,6 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
               decoration: InputDecoration(
                 labelText: 'Merchant / Title',
                 errorText: _titleError,
-                border: OutlineInputBorder(borderRadius: AppRadius.mdAll),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: AppRadius.mdAll,
-                  borderSide: BorderSide(color: scheme.focus, width: 2),
-                ),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -153,10 +142,7 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
             // Note
             TextField(
               controller: _noteCtrl,
-              decoration: InputDecoration(
-                labelText: 'Note (Optional)',
-                border: OutlineInputBorder(borderRadius: AppRadius.mdAll),
-              ),
+              decoration: const InputDecoration(labelText: 'Note (Optional)'),
             ),
             const SizedBox(height: AppSpacing.md),
 
@@ -230,7 +216,9 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: scheme.primary,
                 side: BorderSide(color: scheme.primary),
-                shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.buttonAll,
+                ),
               ),
               onPressed: () async {
                 final dt = await showDatePicker(
@@ -257,7 +245,9 @@ class _EditExpenseSheetState extends ConsumerState<EditExpenseSheet> {
                 minimumSize: const Size.fromHeight(50),
                 backgroundColor: scheme.ctaFill,
                 foregroundColor: scheme.ctaText,
-                shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+                shape: RoundedRectangleBorder(
+                  borderRadius: AppRadius.buttonAll,
+                ),
               ),
               onPressed: _saving ? null : _save,
               child: _saving

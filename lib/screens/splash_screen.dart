@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
+import '../widgets/ui/app_button.dart';
 import '../providers/service_provider.dart';
 import 'main_scaffold.dart';
 import 'onboarding_screen.dart';
@@ -94,9 +95,8 @@ class _SplashScreenState extends State<SplashScreen>
       PageRouteBuilder(
         transitionDuration: routeDuration,
         reverseTransitionDuration: routeDuration,
-        pageBuilder: (_, _, _) => onboardingDone
-            ? const MainScaffold()
-            : const OnboardingScreen(),
+        pageBuilder: (_, _, _) =>
+            onboardingDone ? const MainScaffold() : const OnboardingScreen(),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
       ),
@@ -154,35 +154,26 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                   ),
                   const SizedBox(height: 24),
-                  FilledButton(
+                  AppButton(
+                    label: 'Retry',
+                    loading: _retrying,
                     onPressed: _retrying
                         ? null
                         : () async {
                             await _retry();
                           },
-                    child: _retrying
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Retry'),
                   ),
                 ] else ...[
                   Container(
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(28),
-                      boxShadow: [
-                        BoxShadow(
-                          color: scheme.primary.withValues(alpha: 0.5),
-                          blurRadius: 32,
-                          spreadRadius: 4,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
+                      borderRadius: AppRadius.lgAll,
+                      border: Border.all(
+                        color: scheme.border,
+                        width: AppStroke.hairline,
+                      ),
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(28),
+                      borderRadius: AppRadius.lgAll,
                       child: Image.asset(
                         'assets/images/logo.png',
                         width: 110,

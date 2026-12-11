@@ -13,6 +13,11 @@ import '../services/ai_financial_advisor_service.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_list_row.dart';
+import '../widgets/ui/app_pill.dart';
+import '../widgets/ui/app_sheet.dart';
 
 class PendingScreen extends ConsumerStatefulWidget {
   const PendingScreen({super.key});
@@ -30,6 +35,7 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
         .watch(expenseProvider)
         .where((e) => e.isUncategorized)
         .toList();
+    final theme = Theme.of(context);
     final scheme = SchemeTheme.of(context);
 
     return Scaffold(
@@ -71,26 +77,13 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
               children: [
                 Padding(
                   padding: const EdgeInsets.all(AppSpacing.lg),
-                  child: Container(
+                  child: AppCard(
                     padding: const EdgeInsets.all(AppSpacing.md),
-                    decoration: BoxDecoration(
-                      color: scheme.surface,
-                      borderRadius: AppRadius.mdAll,
-                      border: Border.all(color: scheme.border),
-                    ),
                     child: Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(
-                            color: scheme.warning.withValues(alpha: 0.12),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.info_outline,
-                            color: scheme.warning,
-                            size: 20,
-                          ),
+                        AppIconTile(
+                          icon: Icons.info_outline,
+                          color: scheme.warning,
                         ),
                         const SizedBox(width: AppSpacing.md),
                         Expanded(
@@ -99,18 +92,16 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
                             children: [
                               Text(
                                 '${pending.length} transaction${pending.length > 1 ? 's' : ''} need${pending.length == 1 ? 's' : ''} review',
-                                style: TextStyle(
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
                                   color: scheme.ink,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: AppType.label,
                                 ),
                               ),
                               const SizedBox(height: 2),
                               Text(
                                 'Tap "Auto-Categorize" or select a category manually.',
-                                style: TextStyle(
+                                style: theme.textTheme.bodySmall?.copyWith(
                                   color: scheme.muted,
-                                  fontSize: AppType.caption,
                                 ),
                               ),
                             ],
@@ -123,8 +114,8 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
                 Expanded(
                   child: ListView.builder(
                     padding: EdgeInsets.only(
-                      bottom: MediaQuery.of(context).padding.bottom +
-                          AppSpacing.lg,
+                      bottom:
+                          MediaQuery.of(context).padding.bottom + AppSpacing.lg,
                     ),
                     itemCount: pending.length,
                     itemBuilder: (_, i) => _PendingTile(
@@ -138,7 +129,10 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
     );
   }
 
-  Future<void> _runAiAutoCategorize(BuildContext context, List<Expense> pending) async {
+  Future<void> _runAiAutoCategorize(
+    BuildContext context,
+    List<Expense> pending,
+  ) async {
     if (_isAnalyzing) return;
     setState(() => _isAnalyzing = true);
     HapticFeedback.mediumImpact();
@@ -155,16 +149,23 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
         storageService: storage,
       );
 
-      final confidentSuggestions = suggestions.where(
-        (s) => (s.confidence == AiConfidence.high || s.confidence == AiConfidence.medium) && s.category != Category.other,
-      ).toList();
+      final confidentSuggestions = suggestions
+          .where(
+            (s) =>
+                (s.confidence == AiConfidence.high ||
+                    s.confidence == AiConfidence.medium) &&
+                s.category != Category.other,
+          )
+          .toList();
 
       if (!mounted || !context.mounted) return;
 
       if (confidentSuggestions.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('No confident category matches found for remaining merchants. Please assign manually.'),
+            content: Text(
+              'No confident category matches found for remaining merchants. Please assign manually.',
+            ),
           ),
         );
         return;
@@ -173,15 +174,15 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
       await showModalBottomSheet<void>(
         context: context,
         isScrollControlled: true,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
         builder: (sheetContext) => _AiBatchCategorizeSheet(
           suggestions: confidentSuggestions,
           onApplyAll: () async {
             final messenger = ScaffoldMessenger.of(context);
             final expensesNotifier = ref.read(expenseProvider.notifier);
-            final merchantsNotifier = ref.read(merchantNotifierProvider.notifier);
+            final merchantsNotifier = ref.read(
+              merchantNotifierProvider.notifier,
+            );
 
             // Snapshot each suggested expense's current category before
             // anything changes, so Undo can restore it exactly.
@@ -274,8 +275,7 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
                           for (final entry in undoById.entries) {
                             try {
                               Expense? current;
-                              for (final expense
-                                  in ref.read(expenseProvider)) {
+                              for (final expense in ref.read(expenseProvider)) {
                                 if (expense.id == entry.key) {
                                   current = expense;
                                   break;
@@ -285,8 +285,7 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
                               await expensesNotifier.updateExpense(
                                 current.copyWith(
                                   category: entry.value.category,
-                                  isUncategorized:
-                                      entry.value.isUncategorized,
+                                  isUncategorized: entry.value.isUncategorized,
                                 ),
                               );
                               restored++;
@@ -382,14 +381,17 @@ class _AiBatchCategorizeSheetState extends State<_AiBatchCategorizeSheet> {
     final suggestions = widget.suggestions;
     final theme = Theme.of(context);
     final scheme = SchemeTheme.of(context);
-    final highConfidenceCount = suggestions.where((s) => s.confidence == AiConfidence.high).length;
+    final highConfidenceCount = suggestions
+        .where((s) => s.confidence == AiConfidence.high)
+        .length;
 
     return Container(
       padding: EdgeInsets.only(
         left: AppSpacing.lg,
         right: AppSpacing.lg,
         top: AppSpacing.lg,
-        bottom: MediaQuery.of(context).viewInsets.bottom +
+        bottom:
+            MediaQuery.of(context).viewInsets.bottom +
             MediaQuery.of(context).padding.bottom +
             AppSpacing.lg,
       ),
@@ -400,42 +402,32 @@ class _AiBatchCategorizeSheetState extends State<_AiBatchCategorizeSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(Icons.auto_awesome, color: scheme.primary, size: 20),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('AI Categorization Results', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-                    Text(
-                      '$highConfidenceCount high confidence, ${suggestions.length - highConfidenceCount} moderate match',
-                      style: theme.textTheme.labelMedium,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          AppSheetHeader(
+            title: 'AI Categorization Results',
+            subtitle:
+                '$highConfidenceCount high confidence, ${suggestions.length - highConfidenceCount} moderate match',
+            showGrabber: true,
+            padding: EdgeInsets.zero,
+            trailing: AppIconTile(
+              icon: Icons.auto_awesome,
+              color: scheme.primary,
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
-          const Divider(),
           Expanded(
             child: ListView.separated(
               itemCount: suggestions.length,
-              separatorBuilder: (_, index) => const Divider(height: 1),
+              separatorBuilder: (_, index) => Divider(
+                height: AppStroke.hairline,
+                thickness: AppStroke.hairline,
+                color: scheme.border,
+              ),
               itemBuilder: (ctx, idx) {
                 final s = suggestions[idx];
                 final isHigh = s.confidence == AiConfidence.high;
-                final confidenceColor =
-                    isHigh ? scheme.success : scheme.warning;
+                final confidenceColor = isHigh
+                    ? scheme.success
+                    : scheme.warning;
                 final catColor = scheme.categoryColors[s.category.index];
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -443,18 +435,26 @@ class _AiBatchCategorizeSheetState extends State<_AiBatchCategorizeSheet> {
                     backgroundColor: catColor.withValues(alpha: 0.15),
                     child: Icon(s.category.icon, color: catColor, size: 18),
                   ),
-                  title: Text(s.merchant, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: Text(
+                    s.merchant,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                   subtitle: Text(
                     '${s.rationale} · ${isHigh ? 'High confidence' : 'Moderate match'}',
                     style: theme.textTheme.labelSmall,
                   ),
                   trailing: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: confidenceColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: AppRadius.smAll,
                       border: Border.all(
                         color: confidenceColor.withValues(alpha: 0.4),
+                        width: AppStroke.hairline,
                       ),
                     ),
                     child: Text(
@@ -471,33 +471,17 @@ class _AiBatchCategorizeSheetState extends State<_AiBatchCategorizeSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton.icon(
-              onPressed: _applying
-                  ? null
-                  : () async {
-                      await _applyAll();
-                    },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: scheme.ctaFill,
-                foregroundColor: scheme.ctaText,
-                shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-              ),
-              icon: _applying
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.check_circle_outline, size: 18),
-              label: Text(
-                _applying
-                    ? 'Applying...'
-                    : 'Apply All (${suggestions.length} Transactions)',
-              ),
-            ),
+          AppButton(
+            label: _applying
+                ? 'Applying...'
+                : 'Apply All (${suggestions.length} Transactions)',
+            icon: _applying ? null : Icons.check_circle_outline,
+            expand: true,
+            onPressed: _applying
+                ? null
+                : () async {
+                    await _applyAll();
+                  },
           ),
         ],
       ),
@@ -518,146 +502,126 @@ class _PendingTile extends ConsumerWidget {
     final storage = ref.watch(storageServiceProvider);
     final memoryCategory = storage.lookupMerchantCategory(expense.title);
     final quickClassify = CategoryClassifier.classify(expense.title);
-    final suggestedCategory = memoryCategory ?? (quickClassify.category != Category.other ? quickClassify.category : null);
+    final suggestedCategory =
+        memoryCategory ??
+        (quickClassify.category != Category.other
+            ? quickClassify.category
+            : null);
 
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.mdAll,
-        side: BorderSide(color: scheme.border),
+    return AppCard(
+      margin: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.sm,
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    expense.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: AppType.body,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  '$cur${NumberFormat('#,##0.##').format(expense.amount)}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  expense.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
                     color: scheme.ink,
-                    fontSize: AppType.headline,
-                    fontFeatures: AppType.tabular,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              DateFormat('MMM dd, yyyy  hh:mm a').format(expense.date),
-              style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
-            ),
-            if (suggestedCategory != null) ...[
-              const SizedBox(height: 10),
-              InkWell(
-                onTap: () => _categorize(context, ref, suggestedCategory),
-                borderRadius: BorderRadius.circular(8),
-                child: AppTapTarget(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: scheme.primary.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: scheme.primary.withValues(alpha: 0.4)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.auto_awesome, size: 13, color: scheme.primary),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            'AI Suggestion: ${suggestedCategory.displayName}',
-                            style: TextStyle(
-                              fontSize: AppType.caption,
-                              fontWeight: FontWeight.bold,
-                              color: scheme.primary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '· Tap to apply',
-                          style: TextStyle(fontSize: AppType.caption, color: scheme.muted),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
               ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                '$cur${NumberFormat('#,##0.##').format(expense.amount)}',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: scheme.ink,
+                  fontSize: AppType.headline,
+                  fontFeatures: AppType.tabular,
+                ),
+              ),
             ],
-            const SizedBox(height: 12),
-            const Text(
-              'Select Category:',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: AppType.label),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: Category.values
-                  .map(
-                    (cat) {
-                      final catColor = scheme.categoryColors[cat.index];
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _categorize(context, ref, cat),
-                        child: AppTapTarget(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: catColor.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: catColor.withValues(alpha: 0.4),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(cat.icon, size: 14, color: catColor),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    cat.displayName,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: catColor,
-                                      fontSize: AppType.caption,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            DateFormat('MMM dd, yyyy  hh:mm a').format(expense.date),
+            style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
+          ),
+          if (suggestedCategory != null) ...[
+            const SizedBox(height: 10),
+            InkWell(
+              onTap: () => _categorize(context, ref, suggestedCategory),
+              borderRadius: AppRadius.smAll,
+              child: AppTapTarget(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.08),
+                    borderRadius: AppRadius.smAll,
+                    border: Border.all(
+                      color: scheme.primary.withValues(alpha: 0.4),
+                      width: AppStroke.hairline,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.auto_awesome, size: 13, color: scheme.primary),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'AI Suggestion: ${suggestedCategory.displayName}',
+                          style: TextStyle(
+                            fontSize: AppType.caption,
+                            fontWeight: FontWeight.bold,
+                            color: scheme.primary,
                           ),
                         ),
-                      );
-                    },
-                  )
-                  .toList(),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '· Tap to apply',
+                        style: TextStyle(
+                          fontSize: AppType.caption,
+                          color: scheme.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
           ],
-        ),
+          const SizedBox(height: 12),
+          const Text(
+            'Select Category:',
+            style: TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: AppType.label,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: Category.values.map((cat) {
+              final catColor = scheme.categoryColors[cat.index];
+              return AppTapTarget(
+                child: AppPill(
+                  label: cat.displayName,
+                  icon: cat.icon,
+                  color: catColor,
+                  selected: true,
+                  onTap: () => _categorize(context, ref, cat),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
       ),
     );
   }
@@ -684,7 +648,11 @@ class _PendingTile extends ConsumerWidget {
       }
     } catch (_) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Could not save ${expense.title}. Check your entries and try again.')),
+        SnackBar(
+          content: Text(
+            'Could not save ${expense.title}. Check your entries and try again.',
+          ),
+        ),
       );
       return;
     }

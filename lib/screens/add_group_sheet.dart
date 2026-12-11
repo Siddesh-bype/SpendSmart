@@ -9,6 +9,9 @@ import '../utils/constants.dart';
 import '../utils/participant_display.dart';
 import '../utils/theme.dart';
 import '../utils/design.dart';
+import '../widgets/section_header.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_sheet.dart';
 import '../widgets/unsaved_changes.dart';
 
 const groupAvatarColors = AppColors.categoryColors;
@@ -145,9 +148,9 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
     final error = _validate(name, validParticipants);
     if (error != null) {
       setState(() => _errorMessage = error);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
       return;
     }
     setState(() => _errorMessage = null);
@@ -226,169 +229,135 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
 
     final sheet = Padding(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.muted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+            // The sheet is non-dismissible (barrier/drag cannot bypass the
+            // unsaved-changes guard), so it needs its own close control.
+            // maybePop routes through the guard like the back button.
+            AppSheetHeader(
+              title: isEditing ? 'Edit Group' : 'New Group',
+              onClose: () => Navigator.of(context).maybePop(),
             ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    isEditing ? 'Edit Group' : 'New Group',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.lg,
+                AppSpacing.xl,
+                AppSpacing.xl,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _nameCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      labelText: 'Group Name',
+                      hintText: 'e.g., Trip to Goa, Room Rent',
+                      prefixIcon: const Icon(Icons.group_outlined),
                     ),
                   ),
-                ),
-                // The sheet is non-dismissible (barrier/drag cannot bypass the
-                // unsaved-changes guard), so it needs its own close control.
-                // maybePop routes through the guard like the back button.
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Close',
-                  color: scheme.muted,
-                  onPressed: _saving
-                      ? null
-                      : () => Navigator.of(context).maybePop(),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            TextField(
-              controller: _nameCtrl,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(
-                labelText: 'Group Name',
-                hintText: 'e.g., Trip to Goa, Room Rent',
-                prefixIcon: const Icon(Icons.group_outlined),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Participants',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  const SizedBox(height: AppSpacing.xl),
+                  SectionHeader(
+                    title: 'Participants',
+                    action: AppButton(
+                      label: 'Add',
+                      icon: Icons.add,
+                      variant: AppButtonVariant.ghost,
+                      onPressed: _addParticipant,
+                    ),
                   ),
-                ),
-                TextButton.icon(
-                  onPressed: _addParticipant,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ...List.generate(_participants.length, (i) {
-              final p = _participants[i];
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    Semantics(
-                      button: true,
-                      label: 'Change avatar color for ${p.nameCtrl.text}',
-                      child: GestureDetector(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() {
-                            p.colorIndex =
-                                (p.colorIndex + 1) % groupAvatarColors.length;
-                          });
-                        },
-                        // Extra padding lifts the 32px avatar to a ~44px
-                        // touch target.
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: CircleAvatar(
-                            radius: 16,
-                            backgroundColor: groupAvatarColors[p.colorIndex],
-                            child: Text(
-                              participantInitial(p.nameCtrl.text),
-                              style: TextStyle(
-                                color: Scheme.onAvatar(
-                                  groupAvatarColors[p.colorIndex],
+                  ...List.generate(_participants.length, (i) {
+                    final p = _participants[i];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                      child: Row(
+                        children: [
+                          Semantics(
+                            button: true,
+                            label: 'Change avatar color for ${p.nameCtrl.text}',
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  p.colorIndex =
+                                      (p.colorIndex + 1) %
+                                      groupAvatarColors.length;
+                                });
+                              },
+                              // Extra padding lifts the 32px avatar to a ~44px
+                              // touch target.
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: CircleAvatar(
+                                  radius: 16,
+                                  backgroundColor:
+                                      groupAvatarColors[p.colorIndex],
+                                  child: Text(
+                                    participantInitial(p.nameCtrl.text),
+                                    style: TextStyle(
+                                      color: Scheme.onAvatar(
+                                        groupAvatarColors[p.colorIndex],
+                                      ),
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: AppType.label,
+                                    ),
+                                  ),
                                 ),
-                                fontWeight: FontWeight.bold,
-                                fontSize: AppType.label,
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: p.nameCtrl,
-                        textCapitalization: TextCapitalization.words,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          hintText: 'Name',
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: p.nameCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText: 'Name',
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                          if (_participants.length > 2)
+                            AppIconButton(
+                              icon: Icons.close,
+                              tooltip: 'Remove participant',
+                              color: scheme.muted,
+                              onPressed: () => _removeParticipant(i),
+                            ),
+                        ],
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: AppSpacing.lg),
+                  if (_errorMessage != null) ...[
+                    Text(
+                      _errorMessage!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
                       ),
                     ),
-                    if (_participants.length > 2)
-                      IconButton(
-                        tooltip: 'Remove participant',
-                        onPressed: () => _removeParticipant(i),
-                        icon: Icon(Icons.close, size: 18, color: scheme.muted),
-                      ),
+                    const SizedBox(height: AppSpacing.sm),
                   ],
-                ),
-              );
-            }),
-            const SizedBox(height: 16),
-            if (_errorMessage != null) ...[
-              Text(
-                _errorMessage!,
-                style: TextStyle(color: scheme.error, fontSize: AppType.label),
-              ),
-              const SizedBox(height: 8),
-            ],
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _saving ? null : _save,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: scheme.ctaFill,
-                  foregroundColor: scheme.ctaText,
-                  shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-                ),
-                child: Text(
-                  _saving
-                      ? 'Saving…'
-                      : (isEditing ? 'Save Changes' : 'Create Group'),
-                  style: const TextStyle(
-                    fontSize: AppType.headline,
-                    fontWeight: FontWeight.bold,
+                  AppButton(
+                    label: _saving
+                        ? 'Saving…'
+                        : (isEditing ? 'Save Changes' : 'Create Group'),
+                    expand: true,
+                    onPressed: _saving ? null : _save,
                   ),
-                ),
+                ],
               ),
             ),
           ],

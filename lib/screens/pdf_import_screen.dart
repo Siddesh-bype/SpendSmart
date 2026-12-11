@@ -15,6 +15,11 @@ import '../utils/theme.dart';
 import '../utils/design.dart';
 import '../utils/date_extension.dart';
 import '../widgets/empty_state.dart';
+import '../widgets/section_header.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_list_row.dart';
+import '../widgets/ui/app_sheet.dart';
 
 /// Supplies the file a pick produced, or null when the user cancelled.
 /// Production uses the platform picker; tests inject a fake so the review
@@ -173,50 +178,50 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
     final currentKey = catalog.keyOf(expense);
     final picked = await showModalBottomSheet<ResolvedExpenseCategory>(
       context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                'Choose category',
-                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
+      builder: (sheetContext) {
+        final sheetScheme = SchemeTheme.of(sheetContext);
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppSheetHeader(
+                title: 'Choose category',
+                showGrabber: true,
+                onClose: () => Navigator.pop(sheetContext),
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(sheetContext).size.height * 0.6,
+                ),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final category in catalog.selectableCategories)
+                      AppListRow(
+                        title: category.label,
+                        leading: AppIconTile(
+                          icon: category.icon,
+                          color: category.themeColor(sheetScheme),
+                        ),
+                        // A null trailing would fall back to the automatic
+                        // chevron.
+                        trailing: category.key == currentKey
+                            ? Icon(Icons.check, color: sheetScheme.primary)
+                            : const SizedBox.shrink(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.lg,
+                          vertical: AppSpacing.md,
+                        ),
+                        onTap: () => Navigator.pop(sheetContext, category),
+                      ),
+                  ],
                 ),
               ),
-            ),
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(sheetContext).size.height * 0.6,
-              ),
-              child: ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final category in catalog.selectableCategories)
-                    ListTile(
-                      leading: Icon(
-                        category.icon,
-                        color: category.themeColor(
-                          SchemeTheme.of(sheetContext),
-                        ),
-                      ),
-                      title: Text(category.label),
-                      trailing: category.key == currentKey
-                          ? Icon(
-                              Icons.check,
-                              color: SchemeTheme.of(sheetContext).primary,
-                            )
-                          : null,
-                      onTap: () => Navigator.pop(sheetContext, category),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+            ],
+          ),
+        );
+      },
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -270,13 +275,14 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
     final scheme = SchemeTheme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Import Bank Statement',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
+        title: const Text('Import Bank Statement'),
         actions: [
           if (_parsed.isNotEmpty)
-            TextButton(
+            AppButton(
+              label: _selected.length == _parsed.length
+                  ? 'Deselect All'
+                  : 'Select All',
+              variant: AppButtonVariant.ghost,
               onPressed: () => setState(() {
                 if (_selected.length == _parsed.length) {
                   _selected.clear();
@@ -284,12 +290,6 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                   _selected = _parsed.map((e) => e.id).toSet();
                 }
               }),
-              child: Text(
-                _selected.length == _parsed.length
-                    ? 'Deselect All'
-                    : 'Select All',
-                style: TextStyle(color: scheme.primary),
-              ),
             ),
         ],
       ),
@@ -299,8 +299,13 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   CircularProgressIndicator(color: scheme.primary),
-                  const SizedBox(height: 16),
-                  Text('Reading PDF...', style: TextStyle(color: scheme.muted)),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    'Reading PDF...',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: scheme.muted),
+                  ),
                 ],
               ),
             )
@@ -310,10 +315,12 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   CircularProgressIndicator(color: scheme.primary),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.lg),
                   Text(
                     'Importing transactions...',
-                    style: TextStyle(color: scheme.muted),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: scheme.muted),
                   ),
                 ],
               ),
@@ -324,43 +331,15 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
       bottomNavigationBar: _parsed.isNotEmpty
           ? SafeArea(
               child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    backgroundColor: scheme.ctaFill,
-                    foregroundColor: scheme.ctaText,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: AppRadius.mdAll,
-                    ),
-                  ),
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: AppButton(
+                  label:
+                      'Import ${_selected.length} Transaction${_selected.length != 1 ? 's' : ''}',
+                  expand: true,
+                  loading: _importing,
                   onPressed: (_selected.isEmpty || _importing)
                       ? null
                       : _importSelected,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_importing) ...[
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                      ],
-                      Flexible(
-                        child: Text(
-                          'Import ${_selected.length} Transaction${_selected.length != 1 ? 's' : ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: AppType.headline,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
             )
@@ -381,13 +360,9 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_error != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: AppRadius.mdAll,
-                    border: Border.all(color: scheme.error),
-                  ),
+                AppCard(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  borderColor: scheme.error,
                   child: Row(
                     children: [
                       Icon(
@@ -395,50 +370,29 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                         color: scheme.error,
                         size: 18,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
                           _error!,
-                          style: TextStyle(
-                            color: scheme.error,
-                            fontSize: AppType.label,
-                          ),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall?.copyWith(color: scheme.error),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: AppSpacing.xl),
               ],
-              ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: scheme.ctaFill,
-                  foregroundColor: scheme.ctaText,
-                  minimumSize: const Size(200, 48),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 32,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-                ),
-                icon: Icon(Icons.upload_file, color: scheme.ctaText),
-                label: Text(
-                  'Select PDF File',
-                  style: TextStyle(
-                    fontSize: AppType.headline,
-                    color: scheme.ctaText,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+              AppButton(
+                label: 'Select PDF File',
+                icon: Icons.upload_file,
                 onPressed: _pickAndParse,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               Text(
                 'PDF must be text-based (not scanned image)',
-                style: TextStyle(
-                  color: scheme.muted,
-                  fontSize: AppType.caption,
-                ),
+                style: Theme.of(context).textTheme.labelMedium,
               ),
             ],
           ),
@@ -459,54 +413,38 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
     return Column(
       children: [
         // Summary banner (solid surface + 1px border)
-        Container(
-          margin: const EdgeInsets.all(16),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: scheme.surface,
-            borderRadius: AppRadius.mdAll,
-            border: Border.all(color: scheme.border),
-          ),
+        AppCard(
+          margin: const EdgeInsets.all(AppSpacing.lg),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Row(
             children: [
               Icon(Icons.picture_as_pdf, color: scheme.primary),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       _fileName ?? 'Statement',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        color: scheme.ink,
-                      ),
+                      style: Theme.of(context).textTheme.titleSmall,
                     ),
                     Text(
                       'Found ${_parsed.length} debit transactions - ${_selected.length} selected',
-                      style: TextStyle(
-                        color: scheme.muted,
-                        fontSize: AppType.caption,
-                      ),
+                      style: Theme.of(context).textTheme.labelMedium,
                     ),
                     if (_unreadableCount > 0)
                       Text(
                         '$_unreadableCount line${_unreadableCount == 1 ? '' : 's'} could not be read.',
-                        style: TextStyle(
-                          color: scheme.warning,
-                          fontSize: AppType.caption,
-                        ),
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(color: scheme.warning),
                       ),
                   ],
                 ),
               ),
-              TextButton(
+              AppButton(
+                label: 'Change',
+                variant: AppButtonVariant.ghost,
                 onPressed: _pickAndParse,
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.primary,
-                  minimumSize: const Size(64, 44),
-                ),
-                child: const Text('Change'),
               ),
             ],
           ),
@@ -522,27 +460,20 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          month,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: scheme.muted,
-                            fontSize: AppType.label,
-                          ),
-                        ),
-                        Text(
-                          '$currency${NumberFormat('#,##0').format(monthTotal)}',
-                          style: TextStyle(
-                            color: scheme.primary,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
+                  SectionHeader(
+                    title: month,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.sm,
+                      AppSpacing.lg,
+                      AppSpacing.xs,
+                    ),
+                    action: Text(
+                      '$currency${NumberFormat('#,##0').format(monthTotal)}',
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   ...txns.map((e) {
@@ -559,7 +490,9 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                       }),
                       activeColor: scheme.primary,
                       controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.sm,
+                      ),
                       title: Row(
                         children: [
                           Container(
@@ -575,15 +508,11 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                               color: catColor,
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: AppSpacing.md),
                           Expanded(
                             child: Text(
                               e.title,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: AppType.body,
-                                color: scheme.ink,
-                              ),
+                              style: Theme.of(context).textTheme.titleSmall,
                             ),
                           ),
                         ],
@@ -595,13 +524,10 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                             Flexible(
                               child: Text(
                                 displayDateFormat.format(e.date),
-                                style: TextStyle(
-                                  fontSize: AppType.caption,
-                                  color: scheme.muted,
-                                ),
+                                style: Theme.of(context).textTheme.labelMedium,
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: AppSpacing.sm),
                             Flexible(
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -610,7 +536,7 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                                   button: true,
                                   label: 'Change category for ${e.title}',
                                   child: InkWell(
-                                    borderRadius: BorderRadius.circular(8),
+                                    borderRadius: AppRadius.smAll,
                                     onTap: () => _showCategoryPicker(e),
                                     child: AppTapTarget(
                                       child: Container(
@@ -622,17 +548,17 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                                           color: catColor.withValues(
                                             alpha: 0.1,
                                           ),
-                                          borderRadius: BorderRadius.circular(8),
+                                          borderRadius: AppRadius.smAll,
                                         ),
                                         child: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Text(
                                               resolved.label,
-                                              style: TextStyle(
-                                                fontSize: AppType.micro,
-                                                color: catColor,
-                                              ),
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelSmall
+                                                  ?.copyWith(color: catColor),
                                             ),
                                             Icon(
                                               Icons.arrow_drop_down,
@@ -652,7 +578,7 @@ class _PdfImportScreenState extends ConsumerState<PdfImportScreen> {
                       ),
                       secondary: Text(
                         '$currency${NumberFormat('#,##0.##').format(e.amount)}',
-                        style: TextStyle(
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                           color: scheme.error,
                         ),

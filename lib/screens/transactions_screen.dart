@@ -13,6 +13,7 @@ import '../widgets/expense_tile.dart';
 import '../widgets/edit_expense_sheet.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/money_text.dart';
+import '../widgets/ui/app_button.dart';
 import '../utils/date_extension.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
@@ -107,10 +108,10 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
   }
 
   Widget _tile(Expense e) => ExpenseTile(
-        expense: e,
-        onEdit: () => _showEditSheet(context, e),
-        onDelete: () => _handleDelete(e),
-      );
+    expense: e,
+    onEdit: () => _showEditSheet(context, e),
+    onDelete: () => _handleDelete(e),
+  );
 
   // ref is always valid here; parent is still alive
   Future<void> _handleDelete(Expense expense) async {
@@ -138,14 +139,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             onPressed: () {
               HapticFeedback.lightImpact();
               messenger.hideCurrentMaterialBanner();
-              ref
-                  .read(expenseProvider.notifier)
-                  .addExpense(expense)
-                  .catchError((_) {
-                messenger.showSnackBar(
-                  SnackBar(content: Text('Could not restore "${expense.title}".')),
-                );
-              });
+              ref.read(expenseProvider.notifier).addExpense(expense).catchError(
+                (_) {
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text('Could not restore "${expense.title}".'),
+                    ),
+                  );
+                },
+              );
             },
             child: const Text('UNDO'),
           ),
@@ -173,52 +175,27 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Transactions'),
+        title: const Text(
+          'Transactions',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
             child: Center(
-              child: Material(
-                color: scheme.ctaFill,
-                borderRadius: AppRadius.mdAll,
-                child: InkWell(
-                  borderRadius: AppRadius.mdAll,
-                  onTap: () {
-                    HapticFeedback.mediumImpact();
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const AddExpenseScreen(),
-                      ),
-                    );
-                  },
-                  child: AppTapTarget(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.add_rounded,
-                            size: 18,
-                            color: scheme.ctaText,
-                          ),
-                          const SizedBox(width: AppSpacing.xs),
-                          Text(
-                            'Expense',
-                            style: TextStyle(
-                              color: scheme.ctaText,
-                              fontSize: AppType.body,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              child: AppIconButton(
+                icon: Icons.add_rounded,
+                tooltip: 'Add Expense',
+                tonal: true,
+                color: scheme.primary,
+                onPressed: () {
+                  HapticFeedback.mediumImpact();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const AddExpenseScreen()),
+                  );
+                },
               ),
             ),
           ),
@@ -250,7 +227,9 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                   child: child!,
                 ),
               );
-              if (picked != null && mounted) setState(() => _dateRange = picked);
+              if (picked != null && mounted) {
+                setState(() => _dateRange = picked);
+              }
             },
           ),
           PopupMenuButton<String>(
@@ -319,9 +298,6 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                               setState(() => _searchQuery = '');
                             },
                           ),
-                    border: OutlineInputBorder(
-                      borderRadius: AppRadius.mdAll,
-                    ),
                     isDense: true,
                     filled: true,
                   ),
@@ -385,22 +361,21 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                         padding: const EdgeInsets.only(right: AppSpacing.sm),
                         child: FilterChip(
                           label: Text(cat.displayName),
-                            selected: _selectedCategory == cat,
-                          selectedColor: scheme
-                              .categoryColors[cat.index]
+                          selected: _selectedCategory == cat,
+                          selectedColor: scheme.categoryColors[cat.index]
                               .withValues(alpha: 0.25),
                           avatar: Icon(
                             cat.icon,
                             size: 14,
                             color: scheme.categoryColors[cat.index],
                           ),
-                            onSelected: (v) {
-                              HapticFeedback.selectionClick();
-                              setState(() {
-                                _selectedCategory = v ? cat : null;
-                                _selectedCustomCategoryId = null;
-                              });
-                            },
+                          onSelected: (v) {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              _selectedCategory = v ? cat : null;
+                              _selectedCustomCategoryId = null;
+                            });
+                          },
                         ),
                       ),
                     ),
@@ -412,11 +387,17 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                           label: Text(category.name),
                           selected: _selectedCustomCategoryId == category.id,
                           selectedColor: catColor.withValues(alpha: 0.25),
-                          avatar: Icon(category.icon, size: 14, color: catColor),
+                          avatar: Icon(
+                            category.icon,
+                            size: 14,
+                            color: catColor,
+                          ),
                           onSelected: (selected) {
                             HapticFeedback.selectionClick();
                             setState(() {
-                              _selectedCustomCategoryId = selected ? category.id : null;
+                              _selectedCustomCategoryId = selected
+                                  ? category.id
+                                  : null;
                               _selectedCategory = null;
                             });
                           },
@@ -443,65 +424,63 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
           // Month grouping keeps blocks in first-encounter order, so an amount
           // sort would only be global if there were no month headers at all.
           : _sortBy != 'date'
-              ? ListView.builder(
-                  itemCount: expenses.length,
-                  itemBuilder: (_, i) => _tile(expenses[i]),
-                )
-              : ListView.builder(
-                  itemCount: grouped.length,
-                  itemBuilder: (_, i) {
-                    final month = grouped.keys.elementAt(i);
-                    final txns = grouped[month]!;
-                    final monthTotal = txns.fold(0.0, (a, b) => a + b.amount);
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.lg,
-                            AppSpacing.lg,
-                            AppSpacing.lg,
-                            AppSpacing.xs,
+          ? ListView.builder(
+              itemCount: expenses.length,
+              itemBuilder: (_, i) => _tile(expenses[i]),
+            )
+          : ListView.builder(
+              itemCount: grouped.length,
+              itemBuilder: (_, i) {
+                final month = grouped.keys.elementAt(i);
+                final txns = grouped[month]!;
+                final monthTotal = txns.fold(0.0, (a, b) => a + b.amount);
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.lg,
+                        AppSpacing.lg,
+                        AppSpacing.xs,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '$month · ${txns.length}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelLarge
+                                  ?.copyWith(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '$month · ${txns.length}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelLarge
-                                      ?.copyWith(
-                                        color: Theme.of(
-                                          context,
-                                        ).colorScheme.onSurfaceVariant,
-                                      ),
-                                ),
-                              ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Flexible(
-                                child: MoneyText(
-                                  monthTotal,
-                                  currency: settings.currency,
-                                  size: AppType.body,
-                                  weight: FontWeight.w600,
-                                  color: scheme.ink,
-                                  autoShrink: true,
-                                  shrinkAlignment: Alignment.centerRight,
-                                  textAlign: TextAlign.right,
-                                ),
-                              ),
-                            ],
+                          const SizedBox(width: AppSpacing.sm),
+                          Flexible(
+                            child: MoneyText(
+                              monthTotal,
+                              currency: settings.currency,
+                              size: AppType.body,
+                              weight: FontWeight.w600,
+                              color: scheme.ink,
+                              autoShrink: true,
+                              shrinkAlignment: Alignment.centerRight,
+                              textAlign: TextAlign.right,
+                            ),
                           ),
-                        ),
-                        const Divider(height: 1),
-                        ...txns.map(_tile),
-                      ],
-                    );
-                  },
-                ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    ...txns.map(_tile),
+                  ],
+                );
+              },
+            ),
     );
   }
 

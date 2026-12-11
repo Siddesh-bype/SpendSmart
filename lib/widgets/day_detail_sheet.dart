@@ -13,6 +13,7 @@ import '../utils/theme.dart';
 import '../utils/validation.dart';
 import 'edit_expense_sheet.dart';
 import 'money_text.dart';
+import 'ui/app_sheet.dart';
 
 /// What happened on one day, and the limit set for it.
 ///
@@ -90,16 +91,7 @@ class _DayDetailSheetState extends ConsumerState<DayDetailSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.border,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
+            const AppSheetGrabber(),
             const SizedBox(height: AppSpacing.lg),
             Text(
               DateFormat('EEEE, d MMMM').format(widget.day),
@@ -293,10 +285,7 @@ class _GoalDialogState extends State<_GoalDialog> {
         FilledButton(
           onPressed: () {
             if (!(_formKey.currentState?.validate() ?? false)) return;
-            Navigator.pop(
-              context,
-              parsePositiveAmount(_controller.text),
-            );
+            Navigator.pop(context, parsePositiveAmount(_controller.text));
           },
           child: const Text('Save'),
         ),

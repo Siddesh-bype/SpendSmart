@@ -34,9 +34,7 @@ class AppTheme {
     // Disabled pair: tint background with muted foreground. Light muted
     // alone is only 4.17:1 on tint, so darken it locally (5.22:1 on tint);
     // dark muted on tint (elevated) is 5.77:1 as-is.
-    final disabledForeground = isDark
-        ? tokens.muted
-        : const Color(0xFF4F5C6E);
+    final disabledForeground = isDark ? tokens.muted : const Color(0xFF4F5C6E);
 
     return ThemeData(
       useMaterial3: true,
@@ -53,8 +51,12 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
+        toolbarHeight: 56,
         foregroundColor: tokens.ink,
-        titleTextStyle: textTheme.titleLarge,
+        titleTextStyle: textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: tokens.ink,
+        ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: tokens.ctaFill,
@@ -70,48 +72,73 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: AppRadius.smAll),
-        side: BorderSide(color: tokens.border),
-        labelStyle: textTheme.labelLarge,
+        side: BorderSide(color: tokens.border, width: AppStroke.hairline),
+        labelStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w500),
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs,
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
         ),
+        backgroundColor: tokens.surface,
+        selectedColor: tokens.primary.withValues(alpha: isDark ? 0.22 : 0.10),
       ),
       inputDecorationTheme: InputDecorationTheme(
         labelStyle: textTheme.bodyMedium?.copyWith(color: tokens.muted),
         hintStyle: textTheme.bodyMedium?.copyWith(
-          color: tokens.muted.withValues(alpha: 0.7),
+          color: tokens.muted.withValues(alpha: 0.65),
         ),
-        prefixIconColor: tokens.primary,
-        suffixIconColor: tokens.primary,
-        filled: isDark,
-        fillColor: tokens.elevated,
+        floatingLabelStyle: textTheme.labelMedium?.copyWith(
+          color: tokens.primary,
+          fontWeight: FontWeight.w600,
+        ),
+        prefixIconColor: tokens.muted,
+        suffixIconColor: tokens.muted,
+        // Flat filled field: a paper-white slab with a hairline, swapping to a
+        // single primary stroke on focus. Elevation and glow are gone.
+        filled: true,
+        fillColor: tokens.surface,
         border: OutlineInputBorder(
-          borderRadius: AppRadius.mdAll,
-          borderSide: BorderSide(color: tokens.border),
+          borderRadius: AppRadius.fieldAll,
+          borderSide: BorderSide(
+            color: tokens.border,
+            width: AppStroke.hairline,
+          ),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: AppRadius.mdAll,
-          borderSide: BorderSide(color: tokens.border, width: isDark ? 1 : 1.5),
+          borderRadius: AppRadius.fieldAll,
+          borderSide: BorderSide(
+            color: tokens.border,
+            width: AppStroke.hairline,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: AppRadius.mdAll,
-          borderSide: BorderSide(color: tokens.focus, width: 2),
+          borderRadius: AppRadius.fieldAll,
+          borderSide: BorderSide(color: tokens.focus, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: AppRadius.fieldAll,
+          borderSide: BorderSide(color: tokens.error, width: 1.5),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: AppRadius.fieldAll,
+          borderSide: BorderSide(color: tokens.error, width: 1.5),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
-          vertical: AppSpacing.md,
+          vertical: AppSpacing.md + 2,
         ),
       ),
       cardTheme: CardThemeData(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-        elevation: isDark ? 2 : 1,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.cardAll,
+          side: BorderSide(color: tokens.border, width: AppStroke.hairline),
+        ),
+        elevation: 0,
         color: tokens.surface,
         surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.fieldAll),
         iconColor: tokens.muted,
         titleTextStyle: textTheme.titleSmall,
         subtitleTextStyle: textTheme.bodySmall,
@@ -124,13 +151,17 @@ class AppTheme {
       // Hairline rules: later phases build a "ledger rail" from these.
       dividerTheme: DividerThemeData(
         color: tokens.border,
-        thickness: 0.5,
+        thickness: AppStroke.hairline,
         space: 1,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: tokens.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xl,
+          vertical: AppSpacing.xxl,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardAll),
         titleTextStyle: textTheme.titleMedium,
         contentTextStyle: textTheme.bodyMedium,
       ),
@@ -143,14 +174,18 @@ class AppTheme {
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
-          side: WidgetStatePropertyAll(BorderSide(color: tokens.border)),
+          textStyle: WidgetStatePropertyAll(
+            textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          side: WidgetStatePropertyAll(
+            BorderSide(color: tokens.border, width: AppStroke.hairline),
+          ),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(borderRadius: AppRadius.smAll),
           ),
           backgroundColor: WidgetStateProperty.resolveWith(
             (s) => s.contains(WidgetState.selected)
-                ? tokens.primary.withValues(alpha: isDark ? 0.22 : 0.12)
+                ? tokens.primary.withValues(alpha: isDark ? 0.22 : 0.10)
                 : Colors.transparent,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
@@ -166,25 +201,51 @@ class AppTheme {
           foregroundColor: tokens.ctaText,
           disabledBackgroundColor: tokens.tint,
           disabledForegroundColor: disabledForeground,
-          textStyle: textTheme.labelLarge,
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+          elevation: 0,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonAll),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: tokens.ctaFill,
+          foregroundColor: tokens.ctaText,
+          disabledBackgroundColor: tokens.tint,
+          disabledForegroundColor: disabledForeground,
+          elevation: 0,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonAll),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: tokens.primary,
           disabledForegroundColor: disabledForeground,
-          textStyle: textTheme.labelLarge,
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonAll),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: tokens.primary,
+          foregroundColor: tokens.ink,
           disabledForegroundColor: disabledForeground,
-          textStyle: textTheme.labelLarge,
-          side: BorderSide(color: tokens.border),
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+          side: BorderSide(color: tokens.border, width: AppStroke.hairline),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonAll),
         ),
       ),
       switchTheme: SwitchThemeData(
@@ -198,14 +259,26 @@ class AppTheme {
               : tokens.border,
         ),
       ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: tokens.ink,
+        unselectedLabelColor: tokens.muted,
+        labelStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+        unselectedLabelStyle: textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w500,
+        ),
+        indicatorColor: tokens.primary,
+        indicatorSize: TabBarIndicatorSize.label,
+        dividerColor: tokens.border,
+        overlayColor: WidgetStatePropertyAll(
+          tokens.primary.withValues(alpha: 0.06),
+        ),
+      ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: tokens.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.lg),
-          ),
-        ),
+        modalBackgroundColor: tokens.surface,
+        modalBarrierColor: Colors.black.withValues(alpha: isDark ? 0.55 : 0.32),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
       ),
     );
   }

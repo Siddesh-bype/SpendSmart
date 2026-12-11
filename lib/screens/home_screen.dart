@@ -23,6 +23,9 @@ import '../widgets/section_header.dart';
 import '../widgets/shrink_text.dart';
 import '../widgets/spending_calendar.dart';
 import '../widgets/spending_pulse_card.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_list_row.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
 import '../utils/financial_period.dart';
@@ -602,43 +605,16 @@ class _AddExpenseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = SchemeTheme.of(context);
-    return Semantics(
-      button: true,
+    return AppButton(
       label: 'Add Expense',
-      child: SizedBox(
-        width: double.infinity,
-        height: 52,
-        child: Material(
-          color: scheme.ctaFill,
-          borderRadius: AppRadius.mdAll,
-          child: InkWell(
-            borderRadius: AppRadius.mdAll,
-            onTap: () {
-              HapticFeedback.mediumImpact();
-              onTap();
-            },
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.add_rounded, color: scheme.ctaText),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    'Add Expense',
-                    style: TextStyle(
-                      color: scheme.ctaText,
-                      fontSize: AppType.body,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+      icon: Icons.add_rounded,
+      expand: true,
+      height: 52,
+      semanticLabel: 'Add Expense',
+      onPressed: () {
+        HapticFeedback.mediumImpact();
+        onTap();
+      },
     );
   }
 }
@@ -668,90 +644,31 @@ class _ToolsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = SchemeTheme.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(color: scheme.border),
-      ),
-      clipBehavior: Clip.antiAlias,
+    return AppCard(
+      padding: EdgeInsets.zero,
       child: Column(
         children: [
           for (var i = 0; i < rows.length; i++) ...[
             if (i > 0)
               Divider(
-                height: 1,
-                thickness: 1,
-                indent: AppSpacing.xl + AppSpacing.xl,
-                endIndent: AppSpacing.md,
+                height: AppStroke.hairline,
+                thickness: AppStroke.hairline,
+                indent: AppSpacing.xl + 36 + AppSpacing.md,
+                endIndent: AppSpacing.lg,
                 color: scheme.border,
               ),
-            _ToolRow(tool: rows[i]),
+            AppListRow(
+              title: rows[i].title,
+              subtitle: rows[i].subtitle,
+              leading: AppIconTile(icon: rows[i].icon, color: rows[i].tone),
+              onTap: rows[i].onTap,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xl,
+                vertical: AppSpacing.md,
+              ),
+            ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _ToolRow extends StatelessWidget {
-  const _ToolRow({required this.tool});
-
-  final _Tool tool;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = SchemeTheme.of(context);
-    return InkWell(
-      onTap: tool.onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 64),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.lg,
-            vertical: AppSpacing.md,
-          ),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                decoration: BoxDecoration(
-                  color: tool.tone.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(tool.icon, color: tool.tone, size: 20),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tool.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: scheme.ink,
-                        fontSize: AppType.label,
-                      ),
-                    ),
-                    Text(
-                      tool.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: AppType.caption,
-                        color: scheme.muted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right, color: scheme.muted),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -793,13 +710,8 @@ class _CategoryCard extends StatelessWidget {
     final shown = topCats.take(4).toList();
     final overflowCount = topCats.length - shown.length;
 
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.all(AppSpacing.xl),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(color: scheme.border),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -890,14 +802,7 @@ class _CategoryRow extends StatelessWidget {
       children: [
         Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: catColor.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(resolved.icon, size: 16, color: catColor),
-            ),
+            AppIconTile(icon: resolved.icon, color: catColor, size: 32),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Text(
@@ -948,7 +853,7 @@ class _CategoryRow extends StatelessWidget {
                 value: value,
                 backgroundColor: scheme.tint,
                 color: over ? scheme.error : catColor,
-                minHeight: 8,
+                minHeight: 6,
               ),
             ),
           ),

@@ -35,19 +35,32 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = SchemeTheme.of(context);
-    final color = iconColor ?? scheme.primary.withValues(alpha: 0.24);
+    final tint = iconColor ?? scheme.primary;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xxl),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 72, color: color),
-            const SizedBox(height: AppSpacing.lg),
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: tint.withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(
+                  color: tint.withValues(alpha: 0.18),
+                  width: AppStroke.hairline,
+                ),
+              ),
+              child: Icon(icon, size: 28, color: tint),
+            ),
+            const SizedBox(height: AppSpacing.xl),
             Text(
               title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: scheme.ink,
               ),
               textAlign: TextAlign.center,
             ),
@@ -60,7 +73,7 @@ class EmptyState extends StatelessWidget {
               ),
             ],
             if (action != null) ...[
-              const SizedBox(height: AppSpacing.lg),
+              const SizedBox(height: AppSpacing.xl),
               action!,
             ],
           ],

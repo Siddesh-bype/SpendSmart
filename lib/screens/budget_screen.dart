@@ -9,6 +9,9 @@ import '../models/budget.dart';
 import '../models/category.dart';
 import '../services/expense_category_resolver.dart';
 import '../widgets/money_text.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_sheet.dart';
 import '../widgets/unsaved_changes.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
@@ -51,43 +54,13 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-            child: Tooltip(
-              message: 'Add Budget',
-              child: Center(
-                child: Material(
-                  color: SchemeTheme.of(context).ctaFill,
-                  borderRadius: AppRadius.mdAll,
-                  child: InkWell(
-                    borderRadius: AppRadius.mdAll,
-                    onTap: () => _showAddBudget(context, ref),
-                    child: AppTapTarget(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md,
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.add_rounded,
-                              size: 18,
-                              color: SchemeTheme.of(context).ctaText,
-                            ),
-                            const SizedBox(width: AppSpacing.xs),
-                            Text(
-                              'Add',
-                              style: TextStyle(
-                                color: SchemeTheme.of(context).ctaText,
-                                fontSize: AppType.body,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            child: Center(
+              child: AppButton(
+                label: 'Add',
+                icon: Icons.add_rounded,
+                height: 40,
+                semanticLabel: 'Add Budget',
+                onPressed: () => _showAddBudget(context, ref),
               ),
             ),
           ),
@@ -225,14 +198,9 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
     final rawPct = hasBudget ? totalSpent / totalBudget : 0.0;
     final pct = rawPct.clamp(0.0, 1.0);
     final scheme = SchemeTheme.of(context);
-    return Container(
+    return AppCard(
       margin: const EdgeInsets.all(AppSpacing.lg),
       padding: const EdgeInsets.all(AppSpacing.xl),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(color: scheme.border),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -355,180 +323,172 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
     final scheme = SchemeTheme.of(context);
     final catColor = cat.themeColor(scheme);
 
-    return Container(
+    return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpacing.md),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(color: scheme.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: catColor.withValues(alpha: 0.15),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(cat.icon, color: catColor, size: 20),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              cat.label,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            if (isOverBudget)
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.warning_amber_rounded,
-                                    size: 14,
-                                    color: scheme.error,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    'Over budget!',
-                                    style: theme.textTheme.labelMedium
-                                        ?.copyWith(
-                                          color: scheme.error,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                  ),
-                                ],
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                  tooltip: 'Edit ${cat.label} budget',
-                  constraints: const BoxConstraints.tightFor(
-                    width: 44,
-                    height: 44,
-                  ),
-                  onPressed: () =>
-                      // A category with no limit must open the create form:
-                      // prefilling 0 is rejected by parsePositiveAmount.
-                      _showAddBudget(
-                        context,
-                        ref,
-                        existing: hasLimit ? budget : null,
-                        initialCategory: cat.key,
-                      ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              spacing: AppSpacing.md,
-              runSpacing: AppSpacing.xs,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Row(
                   children: [
-                    Text(
-                      'Spent: ',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: isOverBudget ? scheme.error : null,
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: catColor.withValues(alpha: 0.15),
+                        shape: BoxShape.circle,
                       ),
+                      child: Icon(cat.icon, color: catColor, size: 20),
                     ),
-                    Flexible(
-                      child: MoneyText(
-                        spent,
-                        currency: currency,
-                        size: AppType.body,
-                        weight: FontWeight.w600,
-                        color: isOverBudget ? scheme.error : scheme.ink,
-                        autoShrink: true,
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            cat.label,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          if (isOverBudget)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.warning_amber_rounded,
+                                  size: 14,
+                                  color: scheme.error,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Over budget!',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: scheme.error,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                if (hasLimit)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Limit: ', style: theme.textTheme.bodySmall),
-                      Flexible(
-                        child: MoneyText(
-                          budget.monthlyLimit,
-                          currency: currency,
-                          size: AppType.label,
-                          color: scheme.muted,
-                          autoShrink: true,
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  Text('No limit set', style: theme.textTheme.bodySmall),
-              ],
-            ),
-            if (hasLimit) ...[
-              const SizedBox(height: AppSpacing.xs),
+              ),
+              IconButton(
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                tooltip: 'Edit ${cat.label} budget',
+                constraints: const BoxConstraints.tightFor(
+                  width: 44,
+                  height: 44,
+                ),
+                onPressed: () =>
+                    // A category with no limit must open the create form:
+                    // prefilling 0 is rejected by parsePositiveAmount.
+                    _showAddBudget(
+                      context,
+                      ref,
+                      existing: hasLimit ? budget : null,
+                      initialCategory: cat.key,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.xs,
+            children: [
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  MoneyText(
-                    (budget.monthlyLimit - spent).abs(),
-                    currency: currency,
-                    size: AppType.caption,
-                    color: scheme.muted,
-                  ),
                   Text(
-                    spent > budget.monthlyLimit ? ' over' : ' left',
-                    style: TextStyle(
-                      color: scheme.muted,
-                      fontSize: AppType.caption,
-                      fontFeatures: AppType.tabular,
+                    'Spent: ',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: isOverBudget ? scheme.error : null,
+                    ),
+                  ),
+                  Flexible(
+                    child: MoneyText(
+                      spent,
+                      currency: currency,
+                      size: AppType.body,
+                      weight: FontWeight.w600,
+                      color: isOverBudget ? scheme.error : scheme.ink,
+                      autoShrink: true,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: AppSpacing.sm),
-              ClipRRect(
-                borderRadius: AppRadius.smAll,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 0, end: pct),
-                  duration: AppMotion.duration(
-                    context,
-                    const Duration(milliseconds: 800),
-                  ),
-                  curve: AppMotion.curve(context, Curves.easeOutCubic),
-                  builder: (context, val, _) => LinearProgressIndicator(
-                    value: val,
-                    backgroundColor: scheme.tint,
-                    color: isOverBudget
-                        ? scheme.error
-                        : (pct > 0.8 ? scheme.warning : catColor),
-                    minHeight: AppSpacing.sm,
+              if (hasLimit)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('Limit: ', style: theme.textTheme.bodySmall),
+                    Flexible(
+                      child: MoneyText(
+                        budget.monthlyLimit,
+                        currency: currency,
+                        size: AppType.label,
+                        color: scheme.muted,
+                        autoShrink: true,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                Text('No limit set', style: theme.textTheme.bodySmall),
+            ],
+          ),
+          if (hasLimit) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                MoneyText(
+                  (budget.monthlyLimit - spent).abs(),
+                  currency: currency,
+                  size: AppType.caption,
+                  color: scheme.muted,
+                ),
+                Text(
+                  spent > budget.monthlyLimit ? ' over' : ' left',
+                  style: TextStyle(
+                    color: scheme.muted,
+                    fontSize: AppType.caption,
+                    fontFeatures: AppType.tabular,
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            ClipRRect(
+              borderRadius: AppRadius.smAll,
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: pct),
+                duration: AppMotion.duration(
+                  context,
+                  const Duration(milliseconds: 800),
+                ),
+                curve: AppMotion.curve(context, Curves.easeOutCubic),
+                builder: (context, val, _) => LinearProgressIndicator(
+                  value: val,
+                  backgroundColor: scheme.tint,
+                  color: isOverBudget
+                      ? scheme.error
+                      : (pct > 0.8 ? scheme.warning : catColor),
+                  minHeight: AppSpacing.sm,
+                ),
               ),
-            ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -564,12 +524,8 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
             ref.read(budgetProvider.notifier).setBudget(budget),
         onRemoveLimit: existing == null
             ? null
-            : () async => _confirmRemoveBudget(
-                context,
-                ref,
-                sheetContext,
-                existing,
-              ),
+            : () async =>
+                  _confirmRemoveBudget(context, ref, sheetContext, existing),
         onInvalidAmount: () => ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Enter a valid monthly limit')),
         ),
@@ -762,28 +718,20 @@ class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  existing != null ? 'Edit Budget' : 'Set Budget',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-                ),
+          AppSheetHeader(
+            title: existing != null ? 'Edit Budget' : 'Set Budget',
+            padding: EdgeInsets.zero,
+            trailing: ValueListenableBuilder<bool>(
+              valueListenable: _saving,
+              builder: (ctx, isSaving, _) => IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Close',
+                color: SchemeTheme.of(ctx).muted,
+                onPressed: isSaving
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
               ),
-              ValueListenableBuilder<bool>(
-                valueListenable: _saving,
-                builder: (ctx, isSaving, _) => IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: 'Close',
-                  color: SchemeTheme.of(ctx).muted,
-                  onPressed: isSaving
-                      ? null
-                      : () => Navigator.of(context).maybePop(),
-                ),
-              ),
-            ],
+            ),
           ),
           const SizedBox(height: AppSpacing.lg),
           ValueListenableBuilder<ExpenseCategoryKey>(
@@ -845,36 +793,15 @@ class _BudgetEditorSheetState extends State<_BudgetEditorSheet> {
             builder: (ctx, isSaving, _) => Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                    backgroundColor: SchemeTheme.of(context).ctaFill,
-                    foregroundColor: SchemeTheme.of(context).ctaText,
-                  ),
+                AppButton(
+                  label: 'Save Budget',
+                  expand: true,
+                  loading: isSaving,
                   // Both actions mutate the same budget row, so one in-flight
                   // write disables the pair: a Remove tapped mid-save would
                   // otherwise race the write and let the save path report a
                   // budget it just deleted.
                   onPressed: isSaving ? null : _handleSave,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (isSaving) ...[
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                      ],
-                      const Text(
-                        'Save Budget',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
                 if (existing != null) ...[
                   const SizedBox(height: AppSpacing.sm),

@@ -70,8 +70,7 @@ class _MainScaffoldState extends ConsumerState<MainScaffold>
           .read(recurringExpenseProvider.notifier)
           .generateDueExpenses(ref.read(expenseProvider.notifier))
           .catchError(
-            (Object error) =>
-                debugPrint('Recurring generation failed: $error'),
+            (Object error) => debugPrint('Recurring generation failed: $error'),
           ),
     );
   }
@@ -148,7 +147,9 @@ class _MainScaffoldState extends ConsumerState<MainScaffold>
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: scheme.surface,
-          border: Border(top: BorderSide(color: scheme.border, width: 1)),
+          border: Border(
+            top: BorderSide(color: scheme.border, width: AppStroke.hairline),
+          ),
         ),
         child: SafeArea(
           top: false,
@@ -251,12 +252,14 @@ class _MainScaffoldState extends ConsumerState<MainScaffold>
                   vertical: selected ? 6 : 4,
                 ),
                 decoration: BoxDecoration(
-                  color: selected ? scheme.primary : Colors.transparent,
-                  borderRadius: AppRadius.mdAll,
+                  color: selected
+                      ? scheme.primary.withValues(alpha: 0.10)
+                      : Colors.transparent,
+                  borderRadius: AppRadius.fieldAll,
                 ),
                 child: Icon(
                   selected ? activeIcon : inactiveIcon,
-                  color: selected ? scheme.ctaText : scheme.muted,
+                  color: selected ? scheme.primary : scheme.muted,
                   size: selected ? 22 : 20,
                 ),
               ),

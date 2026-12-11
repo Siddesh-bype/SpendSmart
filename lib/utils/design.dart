@@ -40,13 +40,31 @@ class AppTapTarget extends StatelessWidget {
 
 class AppRadius {
   static const double sm = 8; // chips, progress bars
-  static const double md = 14; // cards, tiles, inputs, buttons
+  static const double md = 14; // legacy cards/tiles
   static const double lg = 24; // hero, sheets
   static const double glass = 28; // glass cards, nav pill
+
+  // Minimal-editorial component radii (shadcn-style: tighter than the old
+  // rounded cards, so surfaces read as sheets of paper rather than bubbles).
+  static const double card = 16;
+  static const double sheet = 20;
+  static const double field = 12;
+  static const double button = 12;
 
   static BorderRadius get smAll => BorderRadius.circular(sm);
   static BorderRadius get mdAll => BorderRadius.circular(md);
   static BorderRadius get lgAll => BorderRadius.circular(lg);
+  static BorderRadius get cardAll => BorderRadius.circular(card);
+  static BorderRadius get fieldAll => BorderRadius.circular(field);
+  static BorderRadius get buttonAll => BorderRadius.circular(button);
+  static BorderRadius get sheetTop =>
+      const BorderRadius.vertical(top: Radius.circular(sheet));
+}
+
+/// Hairline strokes used by flat surfaces. One place to tune the editorial
+/// rule weight instead of scattering `width: 0.8` through screens.
+class AppStroke {
+  static const double hairline = 1;
 }
 
 class AppDuration {

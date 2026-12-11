@@ -5,6 +5,8 @@ import '../utils/design.dart';
 import '../utils/theme.dart';
 import 'money_text.dart';
 import 'shrink_text.dart';
+import 'ui/app_card.dart';
+import 'ui/app_stat.dart';
 
 /// The month at a glance, and the first thing the screen says.
 ///
@@ -40,13 +42,8 @@ class MonthSummaryCard extends StatelessWidget {
         ? monthlyIncome - totalSpent
         : monthlyBudget - totalSpent;
 
-    return Container(
+    return AppCard(
       padding: const EdgeInsets.all(AppSpacing.xl),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.lgAll,
-        border: Border.all(color: scheme.border),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -72,32 +69,30 @@ class MonthSummaryCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.lg),
-          Container(height: 1, color: scheme.border),
+          Container(height: AppStroke.hairline, color: scheme.border),
           const SizedBox(height: AppSpacing.md),
           if (_hasBudget || _hasIncome)
-            _StatStrip(
+            AppStatStrip(
               stats: [
-                _Stat(
-                  _hasIncome ? 'Net Balance' : 'Budget left',
-                  formatMoney(netBalance, currency: currency),
-                  netBalance >= 0 ? scheme.success : scheme.error,
+                AppStat(
+                  label: _hasIncome ? 'Net Balance' : 'Budget left',
+                  value: formatMoney(netBalance, currency: currency),
+                  color: netBalance >= 0 ? scheme.success : scheme.error,
                 ),
                 if (_hasIncome)
-                  _Stat(
-                    'Income',
-                    formatMoney(monthlyIncome, currency: currency),
-                    scheme.ink,
+                  AppStat(
+                    label: 'Income',
+                    value: formatMoney(monthlyIncome, currency: currency),
                   ),
                 if (_hasBudget)
-                  _Stat(
-                    'Daily left',
-                    formatMoney(
+                  AppStat(
+                    label: 'Daily left',
+                    value: formatMoney(
                       dailyLeft.isFinite
                           ? dailyLeft.clamp(0, double.infinity)
                           : 0,
                       currency: currency,
                     ),
-                    scheme.ink,
                   ),
               ],
             )
@@ -168,7 +163,7 @@ class _BudgetProgress extends StatelessWidget {
             curve: AppMotion.curve(context, Curves.easeOutExpo),
             builder: (context, value, _) => LinearProgressIndicator(
               value: value,
-              minHeight: 8,
+              minHeight: 6,
               backgroundColor: scheme.tint,
               color: ratio > 0.85 ? scheme.error : scheme.primary,
             ),
@@ -200,65 +195,6 @@ class _BudgetProgress extends StatelessWidget {
             ),
           ],
         ),
-      ],
-    );
-  }
-}
-
-class _Stat {
-  const _Stat(this.label, this.value, this.color);
-  final String label;
-  final String value;
-  final Color color;
-}
-
-/// Two or three label/value pairs sharing one baseline, separated by
-/// hairlines instead of boxes.
-class _StatStrip extends StatelessWidget {
-  const _StatStrip({required this.stats});
-
-  final List<_Stat> stats;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = SchemeTheme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (var i = 0; i < stats.length; i++) ...[
-          if (i > 0)
-            Container(
-              width: 1,
-              height: 32,
-              margin: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              color: scheme.border,
-            ),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ShrinkText(
-                  stats[i].label,
-                  style: TextStyle(
-                    fontSize: AppType.caption,
-                    color: scheme.muted,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                ShrinkText(
-                  stats[i].value,
-                  style: TextStyle(
-                    fontSize: AppType.headline,
-                    fontWeight: FontWeight.w700,
-                    color: stats[i].color,
-                    fontFeatures: AppType.tabular,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
       ],
     );
   }
