@@ -17,6 +17,7 @@ import '../widgets/expense_tile.dart';
 import '../widgets/day_detail_sheet.dart';
 import '../widgets/edit_expense_sheet.dart';
 import '../widgets/money_text.dart';
+import '../widgets/shrink_text.dart';
 import '../widgets/spending_calendar.dart';
 import '../widgets/spending_pulse_card.dart';
 import '../widgets/stat_chip.dart';
@@ -205,96 +206,102 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                // The brand and the actions are independent blocks: at large
-                // text scales they cannot share a line, so the actions wrap
-                // under the brand instead of overflowing.
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
+                // Brand left, actions right. A `Row` (not a `Wrap`) keeps the
+                // bell on the trailing edge at every width: the brand column
+                // shrinks, and the pending pill scales its label down.
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          period.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: AppType.label,
-                            color: scheme.muted,
-                          ),
-                        ),
-                        // 'SpendSmart' is one unbreakable word; scale it down
-                        // rather than let it break mid-word.
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'SpendSmart',
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            period.label,
                             maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: AppType.title,
-                              fontWeight: FontWeight.bold,
-                              color: scheme.ink,
+                              fontSize: AppType.label,
+                              color: scheme.muted,
                             ),
                           ),
-                        ),
-                      ],
+                          // 'SpendSmart' is one unbreakable word; scale it down
+                          // rather than let it break mid-word.
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'SpendSmart',
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: AppType.title,
+                                fontWeight: FontWeight.bold,
+                                color: scheme.ink,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                    const SizedBox(width: AppSpacing.sm),
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         if (uncategorized.isNotEmpty)
-                          Semantics(
-                            button: true,
-                            label: '${uncategorized.length} pending',
-                            child: Material(
-                              color: scheme.warning.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(24),
-                              child: InkWell(
+                          Flexible(
+                            child: Semantics(
+                              button: true,
+                              label: '${uncategorized.length} pending',
+                              child: Material(
+                                color: scheme.warning.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(24),
-                                onTap: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const PendingScreen(),
-                                  ),
-                                ),
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minHeight: 48,
-                                    minWidth: 48,
-                                  ),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 12,
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(24),
+                                  onTap: () => Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const PendingScreen(),
                                     ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.warning_amber,
-                                          color: scheme.warning,
-                                          size: 18,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '${uncategorized.length} pending',
-                                          style: TextStyle(
-                                            fontSize: AppType.caption,
+                                  ),
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 48,
+                                      minWidth: 48,
+                                    ),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 12,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.warning_amber,
                                             color: scheme.warning,
-                                            fontWeight: FontWeight.bold,
+                                            size: 18,
                                           ),
-                                        ),
-                                      ],
+                                          const SizedBox(width: 4),
+                                          Flexible(
+                                            child: ShrinkText(
+                                              '${uncategorized.length} pending',
+                                              style: TextStyle(
+                                                fontSize: AppType.caption,
+                                                color: scheme.warning,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        const SizedBox(width: 8),
+                        if (uncategorized.isNotEmpty)
+                          const SizedBox(width: 8),
                         Semantics(
                           button: true,
                           label: 'Notifications',
@@ -357,107 +364,60 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Total Spent',
-                                  style: TextStyle(
-                                    color: scheme.muted,
-                                    fontSize: AppType.body,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                MoneyText(
-                                  totalSpent,
-                                  currency: settings.currency,
-                                  size: AppType.display,
-                                  weight: FontWeight.bold,
-                                  color: scheme.ink,
-                                  autoShrink: true,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Flexible(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                if (hasIncome || hasBudget) ...[
-                                  Text(
-                                    netLabel,
-                                    style: TextStyle(
-                                      color: scheme.muted,
-                                      fontSize: AppType.label,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          (netBalance >= 0
-                                                  ? scheme.success
-                                                  : scheme.error)
-                                              .withValues(alpha: 0.15),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color:
-                                            (netBalance >= 0
-                                                    ? scheme.success
-                                                    : scheme.error)
-                                                .withValues(alpha: 0.5),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      '${netBalance < 0 ? '-' : ''}${settings.currency}${NumberFormat('#,##0').format(netBalance.abs())}',
-                                      style: TextStyle(
-                                        color: netBalance >= 0
-                                            ? scheme.success
-                                            : scheme.error,
-                                        fontSize: AppType.headline,
-                                        fontWeight: FontWeight.bold,
-                                        fontFeatures: AppType.tabular,
-                                      ),
-                                    ),
-                                  ),
-                                ] else
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Text(
-                                        noBudgetLabel,
-                                        textAlign: TextAlign.right,
-                                        style: TextStyle(
-                                          color: scheme.muted,
-                                          fontSize: AppType.caption,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        'Add a budget or income to see your balance',
-                                        textAlign: TextAlign.right,
-                                        style: TextStyle(
-                                          color: scheme.muted,
-                                          fontSize: AppType.caption,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
+                      Text(
+                        'Total Spent',
+                        style: TextStyle(
+                          color: scheme.muted,
+                          fontSize: AppType.body,
+                        ),
                       ),
+                      const SizedBox(height: 4),
+                      MoneyText(
+                        totalSpent,
+                        currency: settings.currency,
+                        size: AppType.display,
+                        weight: FontWeight.bold,
+                        color: scheme.ink,
+                        autoShrink: true,
+                      ),
+                      // The balance is the card's second figure, so it sits on
+                      // the same left edge as the hero amount. The old split
+                      // row put it on the opposite edge, and a long amount had
+                      // nothing bounding it but the card's right padding.
+                      if (hasIncome || hasBudget) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        SizedBox(
+                          width: double.infinity,
+                          child: StatChip(
+                            label: netLabel,
+                            value: formatMoney(
+                              netBalance,
+                              currency: settings.currency,
+                            ),
+                            color: netBalance >= 0
+                                ? scheme.success
+                                : scheme.error,
+                          ),
+                        ),
+                      ] else ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          noBudgetLabel,
+                          style: TextStyle(
+                            color: scheme.muted,
+                            fontSize: AppType.caption,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Add a budget or income to see your balance',
+                          style: TextStyle(
+                            color: scheme.muted,
+                            fontSize: AppType.caption,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 20),
                       if (settings.monthlyBudget > 0) ...[
                         ClipRRect(
@@ -610,7 +570,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       tone: scheme.success,
                       title: 'Monthly Income',
                       subtitle: hasIncome
-                          ? '${settings.currency}${NumberFormat('#,##0').format(monthlyIncome)} logged this month'
+                          ? '${formatMoney(monthlyIncome, currency: settings.currency)} logged this month'
                           : 'Tap to log your income',
                       onTap: () => Navigator.push(
                         context,
@@ -990,18 +950,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         Flexible(
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
+                          // Shared money formatting and the shared one-line
+                          // scale-down: a long pair stays inside the card.
+                          child: ShrinkText(
+                            hasBudget
+                                ? '${formatMoney(spent, currency: currency)} / ${formatMoney(limit, currency: currency)}'
+                                : formatMoney(spent, currency: currency),
                             alignment: Alignment.centerRight,
-                            child: Text(
-                              hasBudget
-                                  ? '$currency${NumberFormat('#,##0').format(spent)} / $currency${NumberFormat('#,##0').format(limit)}'
-                                  : '$currency${NumberFormat('#,##0').format(spent)}',
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontSize: AppType.label,
-                                color: scheme.muted,
-                              ),
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              fontSize: AppType.label,
+                              color: scheme.muted,
+                              fontFeatures: AppType.tabular,
                             ),
                           ),
                         ),

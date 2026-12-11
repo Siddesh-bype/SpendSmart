@@ -159,18 +159,16 @@ class ExpenseTile extends ConsumerWidget {
                     // Bounded so a long amount scales down instead of
                     // pushing the row past the screen edge.
                     Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: MoneyText(
-                          expense.amount,
-                          currency: cur,
-                          decimals: true,
-                          size: AppType.headline,
-                          weight: FontWeight.w700,
-                          color: scheme.ink,
-                          textAlign: TextAlign.right,
-                        ),
+                      child: MoneyText(
+                        expense.amount,
+                        currency: cur,
+                        decimals: true,
+                        size: AppType.headline,
+                        weight: FontWeight.w700,
+                        color: scheme.ink,
+                        autoShrink: true,
+                        shrinkAlignment: Alignment.centerRight,
+                        textAlign: TextAlign.right,
                       ),
                     ),
                   ],

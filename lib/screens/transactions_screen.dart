@@ -482,17 +482,15 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
                               ),
                               const SizedBox(width: AppSpacing.sm),
                               Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerRight,
-                                  child: MoneyText(
-                                    monthTotal,
-                                    currency: settings.currency,
-                                    size: AppType.body,
-                                    weight: FontWeight.w600,
-                                    color: scheme.ink,
-                                    textAlign: TextAlign.right,
-                                  ),
+                                child: MoneyText(
+                                  monthTotal,
+                                  currency: settings.currency,
+                                  size: AppType.body,
+                                  weight: FontWeight.w600,
+                                  color: scheme.ink,
+                                  autoShrink: true,
+                                  shrinkAlignment: Alignment.centerRight,
+                                  textAlign: TextAlign.right,
                                 ),
                               ),
                             ],

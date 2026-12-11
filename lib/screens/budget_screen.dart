@@ -454,16 +454,13 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                       ),
                     ),
                     Flexible(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: MoneyText(
-                          spent,
-                          currency: currency,
-                          size: AppType.body,
-                          weight: FontWeight.w600,
-                          color: isOverBudget ? scheme.error : scheme.ink,
-                        ),
+                      child: MoneyText(
+                        spent,
+                        currency: currency,
+                        size: AppType.body,
+                        weight: FontWeight.w600,
+                        color: isOverBudget ? scheme.error : scheme.ink,
+                        autoShrink: true,
                       ),
                     ),
                   ],
@@ -474,15 +471,12 @@ class _BudgetScreenState extends ConsumerState<BudgetScreen> {
                     children: [
                       Text('Limit: ', style: theme.textTheme.bodySmall),
                       Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: MoneyText(
-                            budget.monthlyLimit,
-                            currency: currency,
-                            size: AppType.label,
-                            color: scheme.muted,
-                          ),
+                        child: MoneyText(
+                          budget.monthlyLimit,
+                          currency: currency,
+                          size: AppType.label,
+                          color: scheme.muted,
+                          autoShrink: true,
                         ),
                       ),
                     ],
