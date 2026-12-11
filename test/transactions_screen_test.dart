@@ -238,7 +238,8 @@ void main() {
         .toList();
     expect(amounts, [500, 50]);
     // No month headers: the 500 in February precedes the 50 in January.
-    expect(find.textContaining(' · '), findsNothing);
+    expect(find.textContaining('February 2026'), findsNothing);
+    expect(find.textContaining('January 2026'), findsNothing);
   });
 
   testWidgets(

@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
-import 'package:intl/intl.dart';
 import '../models/expense.dart';
 import '../providers/app_settings_provider.dart';
 import '../providers/expense_category_provider.dart';
+import '../utils/date_extension.dart';
 import '../utils/design.dart';
 import '../utils/theme.dart';
 import 'money_text.dart';
@@ -124,11 +124,7 @@ class ExpenseTile extends ConsumerWidget {
                         ),
                       ),
                     ),
-                     Icon(
-                        category.icon,
-                       size: 18,
-                       color: scheme.muted,
-                     ),
+                    Icon(category.icon, size: 18, color: scheme.muted),
                     const SizedBox(width: AppSpacing.md),
                     // Expanded, so the amount (non-flex) is measured at its
                     // intrinsic width first and the title yields instead.
@@ -145,9 +141,7 @@ class ExpenseTile extends ConsumerWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            DateFormat(
-                              'MMM dd, yyyy  h:mm a',
-                            ).format(expense.date),
+                            formatLedgerTimestamp(expense.date),
                             style: theme.textTheme.labelMedium,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -156,9 +150,12 @@ class ExpenseTile extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(width: AppSpacing.md),
-                    // Bounded so a long amount scales down instead of
-                    // pushing the row past the screen edge.
-                    Flexible(
+                    // A non-flex child lays out at its intrinsic width, so the
+                    // amount sits on the row's trailing edge: every amount in
+                    // the list shares one right margin. As a `Flexible` it was
+                    // given half the row and floated at the midpoint.
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 148),
                       child: MoneyText(
                         expense.amount,
                         currency: cur,

@@ -22,7 +22,6 @@ import 'package:spendsmart/services/storage_service.dart';
 import 'package:spendsmart/utils/financial_period.dart';
 import 'package:spendsmart/utils/theme.dart';
 import 'package:spendsmart/widgets/money_text.dart';
-import 'package:spendsmart/widgets/stat_chip.dart';
 
 Future<void> _settle(WidgetTester tester) async {
   for (var i = 0; i < 100; i++) {
@@ -155,19 +154,20 @@ void main() {
           greaterThan(300),
         );
 
-        // The balance is a figure like the total, so it shares the card's left
-        // edge instead of floating on the opposite one.
-        final chip = find.byType(StatChip).first;
-        expect(chip, findsOneWidget);
+        // Balance, income and daily allowance are label/value pairs sharing
+        // the card's left edge — not chips on their own margin.
+        final totalLabel = find.text('Total Spent');
+        final netLabel = find.text('Net Balance');
+        expect(netLabel, findsOneWidget);
         expect(
-          tester.getTopLeft(chip).dx,
-          closeTo(tester.getTopLeft(find.text('Total Spent')).dx, 0.01),
+          tester.getTopLeft(netLabel).dx,
+          closeTo(tester.getTopLeft(totalLabel).dx, 0.01),
         );
 
         // ... and nothing spills out of the card's content box.
         const cardContentRight = 360 - 16 - 24;
         expect(
-          tester.getRect(chip).right,
+          tester.getRect(netLabel).right,
           lessThanOrEqualTo(cardContentRight + 0.01),
         );
 
@@ -177,6 +177,10 @@ void main() {
           formatMoney(50000 - 1234567.78, currency: '₹'),
         );
         expect(balance, findsOneWidget);
+        expect(
+          tester.getRect(balance).right,
+          lessThanOrEqualTo(cardContentRight + 0.01),
+        );
         final shrink = find
             .ancestor(of: balance, matching: find.byType(FittedBox))
             .first;
@@ -187,10 +191,6 @@ void main() {
             lessThan(tester.getSize(balance).width),
           );
         }
-
-        // The category pair further down uses the same formatter and shrink
-        // path, so it cannot reintroduce a raw `NumberFormat` overflow.
-        expect(find.textContaining('₹1,234,568'), findsWidgets);
       },
       timeout: const Timeout(Duration(seconds: 40)),
     );

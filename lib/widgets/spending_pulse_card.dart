@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
 import '../models/expense.dart';
 import '../services/category_classifier.dart';
@@ -26,8 +24,6 @@ class SpendingPulseCard extends StatelessWidget {
     required this.currency,
     required this.monthlyBudget,
     required this.startingDayOfMonth,
-    required this.pendingCount,
-    required this.onReviewPending,
   });
 
   final List<Expense> monthlyExpenses;
@@ -35,8 +31,6 @@ class SpendingPulseCard extends StatelessWidget {
   final String currency;
   final double monthlyBudget;
   final int startingDayOfMonth;
-  final int pendingCount;
-  final VoidCallback onReviewPending;
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +54,6 @@ class SpendingPulseCard extends StatelessWidget {
     final rows = <Widget>[
       if (projection != null) _projectionRow(context, projection),
       if (topSpike != null) _spikeRow(context, topSpike),
-      if (pendingCount > 0) _pendingRow(context),
       if (showBudgetAlert) _budgetAlertRow(context, totalSpent),
     ];
     if (rows.isEmpty) return const SizedBox.shrink();
@@ -68,14 +61,16 @@ class SpendingPulseCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
-        0,
         AppSpacing.lg,
-        AppSpacing.md,
+        AppSpacing.lg,
+        0,
       ),
+      // The one glass surface left on the page: a soft shadow marks this as
+      // insight without competing with the summary card above it.
       child: GlassContainer(
         borderRadius: AppRadius.glass,
         backgroundColor: scheme.surface,
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        padding: const EdgeInsets.all(AppSpacing.xl),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -102,18 +97,6 @@ class SpendingPulseCard extends StatelessWidget {
         ),
       ),
     );
-  }
-
-  /// What is left of the budget divided by the days left in the *actual*
-  /// cycle. Replaces the old hardcoded `/30` arithmetic, which divided by zero
-  /// on the 30th ("NaN/day") and went negative on the 31st.
-  String _dailyCeilingLabel() {
-    final now = DateTime.now();
-    final period = FinancialPeriod.containing(now, startingDayOfMonth);
-    final spent = monthlyExpenses.fold(0.0, (s, e) => s + e.amount);
-    final remaining = (monthlyBudget - spent).clamp(0.0, monthlyBudget);
-    final perDay = remaining / period.daysRemaining(now);
-    return 'Recommended daily ceiling: $currency${perDay.toStringAsFixed(0)}/day';
   }
 
   Widget _projectionRow(BuildContext context, _Projection projection) {
@@ -163,13 +146,6 @@ class SpendingPulseCard extends StatelessWidget {
                   ),
                 ),
               ],
-              if (monthlyBudget > 0 && !overBudget) ...[
-                const SizedBox(height: 2),
-                Text(
-                  _dailyCeilingLabel(),
-                  style: theme.textTheme.labelSmall?.copyWith(color: scheme.success),
-                ),
-              ],
             ],
           ),
         ),
@@ -180,9 +156,7 @@ class SpendingPulseCard extends StatelessWidget {
   Widget _spikeRow(BuildContext context, MerchantAnomaly spike) {
     final theme = Theme.of(context);
     final scheme = SchemeTheme.of(context);
-    final color = spike.severity == 'critical'
-        ? scheme.error
-        : scheme.warning;
+    final color = spike.severity == 'critical' ? scheme.error : scheme.warning;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -209,34 +183,6 @@ class SpendingPulseCard extends StatelessWidget {
     );
   }
 
-  Widget _pendingRow(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = SchemeTheme.of(context);
-    return InkWell(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        onReviewPending();
-      },
-      borderRadius: AppRadius.smAll,
-      child: AppTapTarget(
-        child: Row(
-          children: [
-            Icon(Icons.label_outline_rounded, size: 18, color: scheme.primary),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Text(
-                '$pendingCount transaction${pendingCount == 1 ? '' : 's'} '
-                'need${pendingCount == 1 ? 's' : ''} a category',
-                style: theme.textTheme.bodyMedium,
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, size: 18, color: scheme.muted),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// The merged >80%-of-budget alert (same warning family as the spike row).
   Widget _budgetAlertRow(BuildContext context, double totalSpent) {
     final theme = Theme.of(context);
@@ -245,7 +191,7 @@ class SpendingPulseCard extends StatelessWidget {
     final pct = (totalSpent / monthlyBudget * 100).toStringAsFixed(0);
     final color = isOver ? scheme.error : scheme.warning;
     final message = isOver
-        ? '$currency${NumberFormat('#,##0').format(totalSpent - monthlyBudget)} over your monthly budget'
+        ? '${formatMoney(totalSpent - monthlyBudget, currency: currency)} over your monthly budget'
         : 'You\'ve used $pct% of your monthly budget';
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -356,9 +302,7 @@ class SpendingPulseCard extends StatelessWidget {
     var monthsWithData = 0;
     for (var index = 1; index <= 3; index++) {
       final historyPeriod = period.shifted(-index);
-      if (all.any(
-        (e) => e.amount > 0 && historyPeriod.contains(e.date),
-      )) {
+      if (all.any((e) => e.amount > 0 && historyPeriod.contains(e.date))) {
         monthsWithData++;
       }
     }

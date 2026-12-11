@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+
 import '../providers/expense_provider.dart';
 import '../providers/budget_provider.dart';
 import '../providers/app_settings_provider.dart';
@@ -16,14 +17,14 @@ import '../services/expense_category_resolver.dart';
 import '../widgets/expense_tile.dart';
 import '../widgets/day_detail_sheet.dart';
 import '../widgets/edit_expense_sheet.dart';
+import '../widgets/month_summary_card.dart';
 import '../widgets/money_text.dart';
+import '../widgets/section_header.dart';
 import '../widgets/shrink_text.dart';
 import '../widgets/spending_calendar.dart';
 import '../widgets/spending_pulse_card.dart';
-import '../widgets/stat_chip.dart';
-import '../utils/theme.dart';
 import '../utils/design.dart';
-import '../utils/constants.dart';
+import '../utils/theme.dart';
 import '../utils/financial_period.dart';
 import '../utils/date_extension.dart';
 import 'pending_screen.dart';
@@ -33,7 +34,6 @@ import 'notifications_screen.dart';
 import 'income_screen.dart';
 import 'analytics_screen.dart';
 import 'add_expense_screen.dart';
-
 import 'recurring_expense_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -112,6 +112,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  void _open(Widget screen) {
+    HapticFeedback.selectionClick();
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
+
+  void _toggleCalendar() {
+    HapticFeedback.selectionClick();
+    setState(() => _calendarOpen = !_calendarOpen);
+  }
+
   @override
   Widget build(BuildContext context) {
     final expenses = ref.watch(expenseProvider);
@@ -139,17 +149,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         .where((i) => period.contains(i.date))
         .fold(0.0, (s, i) => s + i.amount);
 
-    // Income-based net if income is tracked, else what is left of the budget.
-    // Neither means there is no figure to show: a bare `0 - spent` would be
-    // presented as "Savings" and read as real money the user never had.
-    final hasIncome = monthlyIncome > 0;
-    final hasBudget = settings.monthlyBudget > 0;
-    final netBalance = hasIncome
-        ? monthlyIncome - totalSpent
-        : settings.monthlyBudget - totalSpent;
-    final netLabel = hasIncome ? 'Net Balance' : 'Budget left';
-
-    // Daily budget remaining
+    // Daily allowance: what is left of the monthly budget spread over the days
+    // left in this cycle. Zero when there is no budget to spread.
     final daysLeft = period.daysRemaining(now);
     final dailyLeft = settings.monthlyBudget > 0
         ? ((settings.monthlyBudget - totalSpent) / daysLeft)
@@ -202,15 +203,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       body: SafeArea(
         child: CustomScrollView(
           slivers: [
-            // 1. Header: month + brand + pending pill + bell (48dp targets)
+            // 1. Header: period + brand, pending pill and bell on the trailing
+            // edge. A `Row` keeps the actions right-aligned at every width; the
+            // brand column shrinks and the pill label scales down.
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                // Brand left, actions right. A `Row` (not a `Wrap`) keeps the
-                // bell on the trailing edge at every width: the brand column
-                // shrinks, and the pending pill scales its label down.
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  0,
+                ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Expanded(
                       child: Column(
@@ -244,305 +248,58 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (uncategorized.isNotEmpty)
-                          Flexible(
-                            child: Semantics(
-                              button: true,
-                              label: '${uncategorized.length} pending',
-                              child: Material(
-                                color: scheme.warning.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(24),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(24),
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => const PendingScreen(),
-                                    ),
-                                  ),
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(
-                                      minHeight: 48,
-                                      minWidth: 48,
-                                    ),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 12,
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.warning_amber,
-                                            color: scheme.warning,
-                                            size: 18,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Flexible(
-                                            child: ShrinkText(
-                                              '${uncategorized.length} pending',
-                                              style: TextStyle(
-                                                fontSize: AppType.caption,
-                                                color: scheme.warning,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (uncategorized.isNotEmpty)
-                          const SizedBox(width: 8),
-                        Semantics(
-                          button: true,
-                          label: 'Notifications',
-                          child: IconButton(
-                            onPressed: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const NotificationsScreen(),
-                              ),
-                            ),
-                            icon: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Icon(
-                                  Icons.notifications_outlined,
-                                  color: scheme.ink,
-                                ),
-                                if (unreadCount > 0)
-                                  Positioned(
-                                    right: -4,
-                                    top: -4,
-                                    child: Container(
-                                      padding: const EdgeInsets.all(3),
-                                      decoration: BoxDecoration(
-                                        color: scheme.error,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Text(
-                                        unreadCount > 9 ? '9+' : '$unreadCount',
-                                        style: TextStyle(
-                                          color: scheme.ctaText,
-                                          fontSize: AppType.micro,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+                    if (uncategorized.isNotEmpty) ...[
+                      _PendingPill(
+                        count: uncategorized.length,
+                        onTap: () => _open(const PendingScreen()),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                    ],
+                    _NotificationBell(
+                      unreadCount: unreadCount,
+                      onTap: () => _open(const NotificationsScreen()),
                     ),
                   ],
                 ),
               ),
             ),
 
-            // 2. Hero card (solid surface + 1px border)
+            // 2. The month at a glance — the page's primary card.
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Container(
-                  padding: const EdgeInsets.all(AppSpacing.xl),
-                  decoration: BoxDecoration(
-                    color: scheme.surface,
-                    borderRadius: AppRadius.lgAll,
-                    border: Border.all(color: scheme.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Total Spent',
-                        style: TextStyle(
-                          color: scheme.muted,
-                          fontSize: AppType.body,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      MoneyText(
-                        totalSpent,
-                        currency: settings.currency,
-                        size: AppType.display,
-                        weight: FontWeight.bold,
-                        color: scheme.ink,
-                        autoShrink: true,
-                      ),
-                      // The balance is the card's second figure, so it sits on
-                      // the same left edge as the hero amount. The old split
-                      // row put it on the opposite edge, and a long amount had
-                      // nothing bounding it but the card's right padding.
-                      if (hasIncome || hasBudget) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        SizedBox(
-                          width: double.infinity,
-                          child: StatChip(
-                            label: netLabel,
-                            value: formatMoney(
-                              netBalance,
-                              currency: settings.currency,
-                            ),
-                            color: netBalance >= 0
-                                ? scheme.success
-                                : scheme.error,
-                          ),
-                        ),
-                      ] else ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(
-                          noBudgetLabel,
-                          style: TextStyle(
-                            color: scheme.muted,
-                            fontSize: AppType.caption,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Add a budget or income to see your balance',
-                          style: TextStyle(
-                            color: scheme.muted,
-                            fontSize: AppType.caption,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 20),
-                      if (settings.monthlyBudget > 0) ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween<double>(
-                              begin: 0,
-                              end: (totalSpent / settings.monthlyBudget).clamp(
-                                0.0,
-                                1.0,
-                              ),
-                            ),
-                            duration: AppMotion.duration(
-                              context,
-                              const Duration(milliseconds: 1200),
-                            ),
-                            curve: AppMotion.curve(context, Curves.easeOutExpo),
-                            builder: (context, val, _) =>
-                                LinearProgressIndicator(
-                                  value: val,
-                                  backgroundColor: scheme.tint,
-                                  color: val > 0.85
-                                      ? scheme.error
-                                      : scheme.primary,
-                                  minHeight: 8,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-                      if (hasBudget || hasIncome)
-                        Row(
-                          children: [
-                            if (hasBudget)
-                              Expanded(
-                                child: StatChip(
-                                  label: 'Budget',
-                                  value: formatMoney(
-                                    settings.monthlyBudget,
-                                    currency: settings.currency,
-                                  ),
-                                ),
-                              ),
-                            if (hasIncome) ...[
-                              if (hasBudget) const SizedBox(width: 8),
-                              Expanded(
-                                child: StatChip(
-                                  label: 'Income',
-                                  value: formatMoney(
-                                    monthlyIncome,
-                                    currency: settings.currency,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            if (hasBudget && dailyLeft.isFinite) ...[
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: StatChip(
-                                  label: 'Daily left',
-                                  value: formatMoney(
-                                    dailyLeft,
-                                    currency: settings.currency,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                    ],
-                  ),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  0,
+                ),
+                child: MonthSummaryCard(
+                  totalSpent: totalSpent,
+                  currency: settings.currency,
+                  monthlyBudget: settings.monthlyBudget,
+                  monthlyIncome: monthlyIncome,
+                  dailyLeft: dailyLeft,
                 ),
               ),
             ),
 
-            // 3. Primary Add Expense CTA
+            // 3. Primary action.
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Semantics(
-                  button: true,
-                  label: 'Add Expense',
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: Material(
-                      color: scheme.ctaFill,
-                      borderRadius: AppRadius.mdAll,
-                      child: InkWell(
-                        borderRadius: AppRadius.mdAll,
-                        onTap: () {
-                          HapticFeedback.mediumImpact();
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const AddExpenseScreen(),
-                            ),
-                          );
-                        },
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.add_rounded, color: scheme.ctaText),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Add Expense',
-                                style: TextStyle(
-                                  color: scheme.ctaText,
-                                  fontSize: AppType.body,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  AppSpacing.lg,
+                  0,
+                ),
+                child: _AddExpenseButton(
+                  onTap: () => _open(const AddExpenseScreen()),
                 ),
               ),
             ),
 
-            // 4. Spending-pulse card — THE single glass hero on the page
+            // 4. Insight card — the one glass surface, and only signals that
+            // are not already stated by the summary above.
             SliverToBoxAdapter(
               child: SpendingPulseCard(
                 monthlyExpenses: monthlyExpenses,
@@ -550,234 +307,168 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 currency: settings.currency,
                 monthlyBudget: settings.monthlyBudget,
                 startingDayOfMonth: settings.startingDayOfMonth,
-                pendingCount: uncategorized.length,
-                onReviewPending: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PendingScreen()),
-                ),
               ),
             ),
 
-            // 5. Income + recurring as one compact linked-rows component
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                child: Column(
-                  children: [
-                    _linkedRow(
-                      scheme,
-                      icon: Icons.account_balance_wallet_rounded,
-                      tone: scheme.success,
-                      title: 'Monthly Income',
-                      subtitle: hasIncome
-                          ? '${formatMoney(monthlyIncome, currency: settings.currency)} logged this month'
-                          : 'Tap to log your income',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const IncomeScreen()),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _linkedRow(
-                      scheme,
-                      icon: Icons.repeat_rounded,
-                      tone: scheme.primary,
-                      title: 'Recurring Expenses',
-                      subtitle: 'Subscriptions & bills',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const RecurringExpenseScreen(),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _linkedRow(
-                      scheme,
-                      icon: Icons.handshake_outlined,
-                      tone: scheme.warning,
-                      title: 'Lending',
-                      subtitle: 'Track money you lent or borrowed',
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const LendingScreen()),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            // 6. Category Spending: top-4 + "+N more"
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Category Spending',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppType.headline,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.ink,
-                        ),
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const AnalyticsScreen(),
-                        ),
-                      ),
-                      child: Text(
-                        'See All',
-                        style: TextStyle(color: scheme.primary),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: _buildCategoryBars(
-                context,
-                monthlyExpenses,
-                budgets,
-                settings.currency,
-                catalog,
-              ),
-            ),
-
-            // Collapsed calendar preview + day jump (Analytics owns the full)
+            // 5. Secondary destinations, one card with divided rows instead of
+            // three competing boxes.
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpacing.lg,
                   AppSpacing.lg,
                   AppSpacing.lg,
-                  AppSpacing.sm,
+                  0,
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    InkWell(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _calendarOpen = !_calendarOpen);
-                      },
-                      borderRadius: AppRadius.smAll,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpacing.sm,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'This month, day by day',
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ),
-                            Icon(
-                              _calendarOpen
-                                  ? Icons.expand_less_rounded
-                                  : Icons.expand_more_rounded,
-                              color: scheme.muted,
-                            ),
-                          ],
-                        ),
-                      ),
+                child: _ToolsCard(
+                  rows: [
+                    _Tool(
+                      icon: Icons.account_balance_wallet_rounded,
+                      tone: scheme.success,
+                      title: 'Monthly Income',
+                      subtitle: 'Salary and other income',
+                      onTap: () => _open(const IncomeScreen()),
                     ),
-                    if (_calendarOpen)
-                      SpendingCalendar(
-                        period: period,
-                        selectedDay: _selectedDay ?? now,
-                        expenses: monthlyExpenses,
-                        currency: settings.currency,
-                        lastSelectableDay: now,
-                        goals: dailyGoals,
-                        onDaySelected: (day) {
-                          setState(
-                            () => _selectedDay =
-                                _selectedDay != null &&
-                                    isSameDay(day, _selectedDay!)
-                                ? null
-                                : day,
-                          );
-                          showModalBottomSheet<void>(
-                            context: context,
-                            isScrollControlled: true,
-                            builder: (_) => DayDetailSheet(
-                              day: day,
-                              currency: settings.currency,
-                              expenses: monthlyExpenses
-                                  .where((e) => isSameDay(e.date, day))
-                                  .toList(),
-                            ),
-                          );
-                        },
-                      ),
+                    _Tool(
+                      icon: Icons.repeat_rounded,
+                      tone: scheme.primary,
+                      title: 'Recurring Expenses',
+                      subtitle: 'Subscriptions & bills',
+                      onTap: () => _open(const RecurringExpenseScreen()),
+                    ),
+                    _Tool(
+                      icon: Icons.handshake_outlined,
+                      tone: scheme.warning,
+                      title: 'Lending',
+                      subtitle: 'Money you lent or borrowed',
+                      onTap: () => _open(const LendingScreen()),
+                    ),
                   ],
                 ),
               ),
             ),
 
-            // 7. Recent Transactions + See All → Transactions
+            // 6. Category spending: top four, with the rest behind Analytics.
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _selectedDay == null
-                            ? 'Recent Transactions'
-                            : DateFormat('EEE, d MMM').format(_selectedDay!),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: AppType.headline,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.ink,
-                        ),
-                      ),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.xl,
+                  AppSpacing.lg,
+                  0,
+                ),
+                child: SectionHeader(
+                  title: 'Category Spending',
+                  action: TextButton(
+                    onPressed: () => _open(const AnalyticsScreen()),
+                    child: const Text('See All'),
+                  ),
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                child: _CategoryCard(
+                  expenses: monthlyExpenses,
+                  budgets: budgets,
+                  currency: settings.currency,
+                  catalog: catalog,
+                ),
+              ),
+            ),
+
+            // 7. Collapsible calendar + day jump (Analytics owns the full one).
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.xl,
+                  AppSpacing.lg,
+                  0,
+                ),
+                child: SectionHeader(
+                  title: 'This month, day by day',
+                  onTap: _toggleCalendar,
+                  action: IconButton(
+                    onPressed: _toggleCalendar,
+                    icon: Icon(
+                      _calendarOpen
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      color: scheme.muted,
                     ),
-                    if (_selectedDay != null)
-                      TextButton.icon(
-                        onPressed: () => setState(() => _selectedDay = null),
-                        icon: const Icon(Icons.close_rounded, size: 16),
-                        label: const Text('Clear'),
-                      )
-                    else
-                      TextButton(
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const TransactionsScreen(),
-                          ),
+                  ),
+                ),
+              ),
+            ),
+            if (_calendarOpen)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.lg,
+                  ),
+                  child: SpendingCalendar(
+                    period: period,
+                    selectedDay: _selectedDay ?? now,
+                    expenses: monthlyExpenses,
+                    currency: settings.currency,
+                    lastSelectableDay: now,
+                    goals: dailyGoals,
+                    onDaySelected: (day) {
+                      setState(
+                        () => _selectedDay =
+                            _selectedDay != null &&
+                                isSameDay(day, _selectedDay!)
+                            ? null
+                            : day,
+                      );
+                      showModalBottomSheet<void>(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => DayDetailSheet(
+                          day: day,
+                          currency: settings.currency,
+                          expenses: monthlyExpenses
+                              .where((e) => isSameDay(e.date, day))
+                              .toList(),
                         ),
-                        child: const Text('See All'),
-                      ),
-                  ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+
+            // 8. Recent transactions, or the selected day's list.
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.xl,
+                  AppSpacing.lg,
+                  0,
+                ),
+                child: SectionHeader(
+                  title: _selectedDay == null
+                      ? 'Recent Transactions'
+                      : DateFormat('EEE, d MMM').format(_selectedDay!),
+                  action: TextButton(
+                    onPressed: _selectedDay == null
+                        ? () => _open(const TransactionsScreen())
+                        : () => setState(() => _selectedDay = null),
+                    child: Text(_selectedDay == null ? 'See All' : 'Clear'),
+                  ),
                 ),
               ),
             ),
             if (recentExpenses.isEmpty)
               SliverToBoxAdapter(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Text(
-                      'No transactions yet.\nTap Add Expense above to log your first one.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: scheme.muted),
-                    ),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xxl),
+                  child: Text(
+                    'No transactions yet.\nTap Add Expense above to log your first one.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: scheme.muted),
                   ),
                 ),
               )
@@ -792,78 +483,296 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   childCount: recentExpenses.length,
                 ),
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.lg)),
+            const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xl)),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _linkedRow(
-    SchemeTheme scheme, {
-    required IconData icon,
-    required Color tone,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: AppRadius.mdAll,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: AppRadius.mdAll,
-          border: Border.all(color: scheme.border),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: tone.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: tone, size: 20),
+/// Pending-import count. Compact visual, full 44dp tap target.
+class _PendingPill extends StatelessWidget {
+  const _PendingPill({required this.count, required this.onTap});
+
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = SchemeTheme.of(context);
+    final radius = BorderRadius.circular(24);
+    return Semantics(
+      button: true,
+      label: '$count pending',
+      child: Material(
+        color: scheme.warning.withValues(alpha: 0.12),
+        borderRadius: radius,
+        child: InkWell(
+          borderRadius: radius,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: AppTapTarget.min,
+              minWidth: AppTapTarget.min,
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.ink,
-                      fontSize: AppType.label,
-                    ),
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    color: scheme.warning,
+                    size: 16,
                   ),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: AppType.caption,
-                      color: scheme.muted,
+                  const SizedBox(width: AppSpacing.xs),
+                  Flexible(
+                    child: ShrinkText(
+                      '$count pending',
+                      style: TextStyle(
+                        fontSize: AppType.caption,
+                        color: scheme.warning,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.chevron_right, color: scheme.muted),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NotificationBell extends StatelessWidget {
+  const _NotificationBell({required this.unreadCount, required this.onTap});
+
+  final int unreadCount;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = SchemeTheme.of(context);
+    return Semantics(
+      button: true,
+      label: 'Notifications',
+      child: IconButton(
+        onPressed: onTap,
+        icon: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Icon(Icons.notifications_outlined, color: scheme.ink),
+            if (unreadCount > 0)
+              Positioned(
+                right: -4,
+                top: -4,
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: scheme.error,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    unreadCount > 9 ? '9+' : '$unreadCount',
+                    style: TextStyle(
+                      color: scheme.ctaText,
+                      fontSize: AppType.micro,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _buildCategoryBars(
-    BuildContext context,
-    List<Expense> expenses,
-    List<Budget> budgets,
-    String currency,
-    ExpenseCategoryCatalog catalog,
-  ) {
+class _AddExpenseButton extends StatelessWidget {
+  const _AddExpenseButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = SchemeTheme.of(context);
+    return Semantics(
+      button: true,
+      label: 'Add Expense',
+      child: SizedBox(
+        width: double.infinity,
+        height: 52,
+        child: Material(
+          color: scheme.ctaFill,
+          borderRadius: AppRadius.mdAll,
+          child: InkWell(
+            borderRadius: AppRadius.mdAll,
+            onTap: () {
+              HapticFeedback.mediumImpact();
+              onTap();
+            },
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.add_rounded, color: scheme.ctaText),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    'Add Expense',
+                    style: TextStyle(
+                      color: scheme.ctaText,
+                      fontSize: AppType.body,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Tool {
+  const _Tool({
+    required this.icon,
+    required this.tone,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color tone;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+}
+
+/// One card, divided rows: three destinations without three sets of borders.
+class _ToolsCard extends StatelessWidget {
+  const _ToolsCard({required this.rows});
+
+  final List<_Tool> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = SchemeTheme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: scheme.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 1,
+                thickness: 1,
+                indent: AppSpacing.xl + AppSpacing.xl,
+                endIndent: AppSpacing.md,
+                color: scheme.border,
+              ),
+            _ToolRow(tool: rows[i]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ToolRow extends StatelessWidget {
+  const _ToolRow({required this.tool});
+
+  final _Tool tool;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = SchemeTheme.of(context);
+    return InkWell(
+      onTap: tool.onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 64),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.md,
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                decoration: BoxDecoration(
+                  color: tool.tone.withValues(alpha: 0.15),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(tool.icon, color: tool.tone, size: 20),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tool.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: scheme.ink,
+                        fontSize: AppType.label,
+                      ),
+                    ),
+                    Text(
+                      tool.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: AppType.caption,
+                        color: scheme.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: scheme.muted),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Spending by category with each category's own budget.
+class _CategoryCard extends StatelessWidget {
+  const _CategoryCard({
+    required this.expenses,
+    required this.budgets,
+    required this.currency,
+    required this.catalog,
+  });
+
+  final List<Expense> expenses;
+  final List<Budget> budgets;
+  final String currency;
+  final ExpenseCategoryCatalog catalog;
+
+  @override
+  Widget build(BuildContext context) {
     final scheme = SchemeTheme.of(context);
     final sums = <ExpenseCategoryKey, double>{};
     for (var e in expenses) {
@@ -872,7 +781,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     if (sums.isEmpty) {
       return Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
         child: Text(
           'No spending this month',
           style: TextStyle(color: scheme.muted),
@@ -881,161 +790,198 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
     final topCats = sums.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
-    final overflowCount = topCats.length - 4;
+    final shown = topCats.take(4).toList();
+    final overflowCount = topCats.length - shown.length;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          color: scheme.surface,
-          borderRadius: AppRadius.mdAll,
-          border: Border.all(color: scheme.border),
-        ),
-        child: Column(
-          children: [
-            ...topCats.take(4).map((e) {
-              final resolved = catalog.resolveKey(e.key)!;
-              final spent = e.value;
-              final catColor = resolved.themeColor(scheme);
-              final budget = budgets.firstWhere(
-                (b) => b.customCategoryId == e.key.customCategoryId &&
-                    (b.customCategoryId != null || b.category == e.key.builtIn),
-                orElse: () => Budget(
-                  category: resolved.builtInCategory ?? Category.other,
-                  customCategoryId: resolved.customCategoryId,
-                  monthlyLimit: 0,
-                ),
-              );
-              final hasBudget = budget.monthlyLimit > 0;
-              final limit = budget.monthlyLimit;
-              final rawPct = hasBudget ? spent / limit : 0.0;
-              final pct = rawPct.clamp(0.0, 1.0);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: catColor.withValues(alpha: 0.15),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: Icon(
-                                  resolved.icon,
-                                  size: 16,
-                                  color: catColor,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Flexible(
-                                child: Text(
-                                  resolved.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: scheme.ink,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Flexible(
-                          // Shared money formatting and the shared one-line
-                          // scale-down: a long pair stays inside the card.
-                          child: ShrinkText(
-                            hasBudget
-                                ? '${formatMoney(spent, currency: currency)} / ${formatMoney(limit, currency: currency)}'
-                                : formatMoney(spent, currency: currency),
-                            alignment: Alignment.centerRight,
-                            textAlign: TextAlign.right,
-                            style: TextStyle(
-                              fontSize: AppType.label,
-                              color: scheme.muted,
-                              fontFeatures: AppType.tabular,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    // No budget set: show spend only — a fabricated limit
-                    // ("₹400 / ₹600") implies data the user never entered.
-                    if (hasBudget) ...[
-                      const SizedBox(height: 10),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: TweenAnimationBuilder<double>(
-                          tween: Tween<double>(begin: 0, end: pct),
-                          duration: AppMotion.duration(
-                            context,
-                            const Duration(milliseconds: 1000),
-                          ),
-                          curve: AppMotion.curve(context, Curves.easeOutExpo),
-                          builder: (context, val, _) => LinearProgressIndicator(
-                            value: val,
-                            backgroundColor: scheme.tint,
-                            color: pct > 0.85 ? scheme.error : catColor,
-                            minHeight: 10,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Wrap(
-                          spacing: AppSpacing.sm,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              '${(rawPct * 100).toStringAsFixed(0)}%',
-                              style: TextStyle(
-                                fontSize: AppType.caption,
-                                fontWeight: FontWeight.bold,
-                                color: pct > 0.85 ? scheme.error : scheme.muted,
-                                fontFeatures: AppType.tabular,
-                              ),
-                            ),
-                            if (spent > limit)
-                              Text(
-                                '${formatMoney(spent - limit, currency: currency)} over',
-                                style: TextStyle(
-                                  color: scheme.error,
-                                  fontSize: AppType.caption,
-                                  fontWeight: FontWeight.bold,
-                                  fontFeatures: AppType.tabular,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            }),
-            if (overflowCount > 0)
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.xl),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: scheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var i = 0; i < shown.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpacing.lg),
+            _CategoryRow(
+              entry: shown[i],
+              budget: _budgetFor(shown[i].key, budgets, catalog),
+              currency: currency,
+              catalog: catalog,
+              scheme: scheme,
+            ),
+          ],
+          if (overflowCount > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: AppSpacing.md),
+              child: Center(
                 child: Text(
-                  '+$overflowCount more',
+                  'and $overflowCount more',
                   style: TextStyle(
                     color: scheme.muted,
                     fontSize: AppType.label,
                   ),
                 ),
               ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The budget row for [key], or a zero-limit placeholder so a category
+  /// without a budget renders spend only.
+  static Budget _budgetFor(
+    ExpenseCategoryKey key,
+    List<Budget> budgets,
+    ExpenseCategoryCatalog catalog,
+  ) {
+    return budgets.firstWhere(
+      (b) =>
+          b.customCategoryId == key.customCategoryId &&
+          (b.customCategoryId != null || b.category == key.builtIn),
+      orElse: () {
+        final resolved = catalog.resolveKey(key);
+        return Budget(
+          category: resolved?.builtInCategory ?? Category.other,
+          customCategoryId: resolved?.customCategoryId,
+          monthlyLimit: 0,
+        );
+      },
+    );
+  }
+}
+
+class _CategoryRow extends StatelessWidget {
+  const _CategoryRow({
+    required this.entry,
+    required this.budget,
+    required this.currency,
+    required this.catalog,
+    required this.scheme,
+  });
+
+  final MapEntry<ExpenseCategoryKey, double> entry;
+  final Budget budget;
+  final String currency;
+  final ExpenseCategoryCatalog catalog;
+  final SchemeTheme scheme;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = catalog.resolveKey(entry.key)!;
+    final spent = entry.value;
+    final catColor = resolved.themeColor(scheme);
+    final limit = budget.monthlyLimit;
+    final hasBudget = limit > 0;
+    final ratio = hasBudget ? spent / limit : 0.0;
+    final pct = (ratio * 100).round();
+    final over = hasBudget && spent > limit;
+    final caption = TextStyle(
+      fontSize: AppType.caption,
+      color: scheme.muted,
+      fontWeight: FontWeight.w600,
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: catColor.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(resolved.icon, size: 16, color: catColor),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Text(
+                resolved.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: scheme.ink,
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            // Shared money formatting and the shared one-line scale-down. A
+            // non-flex child lands on the card's trailing edge, so every
+            // category's amount shares one right margin.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 200),
+              child: ShrinkText(
+                hasBudget
+                    ? '${formatMoney(spent, currency: currency)} / ${formatMoney(limit, currency: currency)}'
+                    : formatMoney(spent, currency: currency),
+                alignment: Alignment.centerRight,
+                textAlign: TextAlign.right,
+                style: TextStyle(
+                  fontSize: AppType.label,
+                  color: scheme.muted,
+                  fontFeatures: AppType.tabular,
+                ),
+              ),
+            ),
           ],
         ),
-      ),
+        // No budget set: show spend only — a fabricated limit ("₹400 / ₹600")
+        // implies data the user never entered.
+        if (hasBudget) ...[
+          const SizedBox(height: AppSpacing.sm),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0, end: ratio.clamp(0.0, 1.0)),
+              duration: AppMotion.duration(
+                context,
+                const Duration(milliseconds: 1000),
+              ),
+              curve: AppMotion.curve(context, Curves.easeOutExpo),
+              builder: (context, value, _) => LinearProgressIndicator(
+                value: value,
+                backgroundColor: scheme.tint,
+                color: over ? scheme.error : catColor,
+                minHeight: 8,
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs + 2),
+          Row(
+            children: [
+              // Both halves scale down: at 2.0x the percentage side alone was
+              // wider than the card and pushed this row past its edge.
+              Expanded(
+                child: ShrinkText(
+                  '$pct% of ${formatMoney(limit, currency: currency)}',
+                  style: caption.copyWith(
+                    color: over ? scheme.error : scheme.muted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: ShrinkText(
+                  over
+                      ? '${formatMoney(spent - limit, currency: currency)} over'
+                      : '${formatMoney(limit - spent, currency: currency)} left',
+                  alignment: Alignment.centerRight,
+                  textAlign: TextAlign.right,
+                  style: caption.copyWith(
+                    color: over ? scheme.error : scheme.muted,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
     );
   }
 }
