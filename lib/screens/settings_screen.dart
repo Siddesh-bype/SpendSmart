@@ -17,7 +17,7 @@ import '../providers/merchant_memory_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/recurring_expense_provider.dart';
 import '../providers/service_provider.dart';
-import '../services/csv_import_service.dart';
+import '../services/tabular_import_service.dart';
 import '../services/export_service.dart';
 import '../services/pdf_export_service.dart';
 import '../utils/design.dart';
@@ -171,12 +171,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             _tile(
               icon: Icons.upload_file_rounded,
-              title: 'Import CSV',
-              subtitle: 'Import expenses from a SpendSmart or custom CSV file',
+              title: 'Import CSV / Excel',
+              subtitle: 'Import from a bank or SpendSmart CSV or XLSX file',
               color: SchemeTheme.of(context).primary,
               showDivider: true,
               busy: _dataBusyAction == 'importCsv',
-              onTap: _dataBusy ? null : () => _importCSV(context, ref),
+              onTap: _dataBusy ? null : () => _importTabular(context, ref),
             ),
             _tile(
               icon: Icons.backup_outlined,
@@ -463,28 +463,30 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _importCSV(BuildContext context, WidgetRef ref) async {
+  Future<void> _importTabular(BuildContext context, WidgetRef ref) async {
     if (_dataBusy) return;
     _setDataBusy('importCsv');
     try {
-      await _runCsvImport(context, ref);
+      await _runTabularImport(context, ref);
     } finally {
       _clearDataBusy();
     }
   }
 
-  Future<void> _runCsvImport(BuildContext context, WidgetRef ref) async {
+  Future<void> _runTabularImport(BuildContext context, WidgetRef ref) async {
     final memoryLookup = ref
         .read(storageServiceProvider)
         .lookupMerchantCategory;
-    CsvImportResult? result;
+    TabularImportResult? result;
     try {
-      result = await CsvImportService.pickAndParse(memoryLookup: memoryLookup);
+      result = await TabularImportService.pickAndParse(
+        memoryLookup: memoryLookup,
+      );
     } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Could not read the selected CSV file.'),
+          content: const Text('Could not read the selected file.'),
           backgroundColor: SchemeTheme.of(context).error,
         ),
       );
@@ -501,7 +503,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           content: Text(
             result.errors.isNotEmpty
                 ? 'No valid rows found. ${result.errors.first}'
-                : 'No valid rows found in the CSV.',
+                : 'No valid rows found in the file.',
           ),
           backgroundColor: SchemeTheme.of(context).error,
           behavior: SnackBarBehavior.floating,
@@ -517,7 +519,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Import CSV'),
+        title: const Text('Import CSV / Excel'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
