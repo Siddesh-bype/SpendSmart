@@ -252,7 +252,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SectionHeader(title: 'Danger Zone'),
           AppCard(
             padding: EdgeInsets.zero,
-            borderColor: SchemeTheme.of(context).error.withValues(alpha: 0.6),
+            borderColor: SchemeTheme.of(context).error,
             child: Column(
               children: [
                 _tile(

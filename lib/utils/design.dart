@@ -11,9 +11,10 @@ class AppSpacing {
   static const double xs = 4, sm = 8, md = 12, lg = 16, xl = 24, xxl = 32;
 }
 
-/// Enforces the 44dp minimum accessible touch target around compact controls.
+/// Enforces the 48dp minimum touch target around compact controls (the Android
+/// platform minimum; meets Apple's 44dp too).
 class AppTapTarget extends StatelessWidget {
-  static const double min = 44;
+  static const double min = 48;
 
   final Widget child;
   final AlignmentGeometry alignment;
@@ -42,7 +43,6 @@ class AppRadius {
   static const double sm = 8; // chips, progress bars
   static const double md = 14; // legacy cards/tiles
   static const double lg = 24; // hero, sheets
-  static const double glass = 28; // glass cards, nav pill
 
   // Minimal-editorial component radii (shadcn-style: tighter than the old
   // rounded cards, so surfaces read as sheets of paper rather than bubbles).
@@ -81,10 +81,6 @@ class AppMotion {
 
   static Curve curve(BuildContext context, Curve normal) =>
       reduced(context) ? Curves.linear : normal;
-}
-
-class AppElevation {
-  static const double glassBlur = 20.0;
 }
 
 class AppType {

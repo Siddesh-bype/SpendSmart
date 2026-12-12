@@ -40,21 +40,14 @@ class StatChip extends StatelessWidget {
         vertical: AppSpacing.md,
       ),
       decoration: BoxDecoration(
-        color: isAccent ? accent.withValues(alpha: 0.08) : scheme.tint,
+        color: scheme.surface,
         borderRadius: AppRadius.mdAll,
-        border: isAccent ? Border.all(color: accent.withValues(alpha: 0.2)) : null,
+        border: Border.all(color: scheme.border, width: AppStroke.hairline),
       ),
       child: Row(
         children: [
           if (icon != null) ...[
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.xs),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: accent, size: AppType.headline),
-            ),
+            Icon(icon, color: accent, size: AppType.headline),
             const SizedBox(width: AppSpacing.sm),
           ],
           Expanded(

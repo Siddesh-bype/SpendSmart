@@ -470,14 +470,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                                           vertical: 2,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: scheme.success.withValues(
-                                            alpha: 0.15,
-                                          ),
                                           borderRadius: AppRadius.smAll,
                                           border: Border.all(
-                                            color: scheme.success.withValues(
-                                              alpha: 0.35,
-                                            ),
+                                            color: scheme.border,
                                             width: AppStroke.hairline,
                                           ),
                                         ),

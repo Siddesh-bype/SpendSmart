@@ -289,10 +289,11 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
-                      color: SchemeTheme.of(
-                        context,
-                      ).primary.withValues(alpha: 0.15),
                       borderRadius: AppRadius.smAll,
+                      border: Border.all(
+                        color: SchemeTheme.of(context).border,
+                        width: AppStroke.hairline,
+                      ),
                     ),
                     child: Text(
                       'Current',
@@ -724,8 +725,7 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                                       builder: (context, val, _) =>
                                           LinearProgressIndicator(
                                             value: val,
-                                            backgroundColor: scheme.tint
-                                                .withValues(alpha: 0.5),
+                                            backgroundColor: scheme.border,
                                             color: catColor,
                                             minHeight: 8,
                                           ),
@@ -900,8 +900,6 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                           ),
                           child: comparison.trend != SpendingTrend.unknown
                               ? AppCard(
-                                  color: momColor.withValues(alpha: 0.12),
-                                  borderColor: momColor.withValues(alpha: 0.4),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: AppSpacing.md,
                                     vertical: AppSpacing.sm,
@@ -1032,9 +1030,11 @@ class _AnalyticsScreenState extends ConsumerState<AnalyticsScreen>
                 vertical: AppSpacing.sm,
               ),
               decoration: BoxDecoration(
-                color: momColor.withValues(alpha: 0.2),
                 borderRadius: AppRadius.smAll,
-                border: Border.all(color: momColor.withValues(alpha: 0.5)),
+                border: Border.all(
+                  color: scheme.border,
+                  width: AppStroke.hairline,
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,

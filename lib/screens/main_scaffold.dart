@@ -238,8 +238,8 @@ class _MainScaffoldState extends ConsumerState<MainScaffold>
         child: InkResponse(
           onTap: () => _onTabTap(index),
           radius: 28,
-          splashColor: scheme.primary.withValues(alpha: 0.20),
-          highlightColor: scheme.primary.withValues(alpha: 0.10),
+          splashColor: scheme.primary.withValues(alpha: 0.12),
+          highlightColor: scheme.primary.withValues(alpha: 0.08),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,

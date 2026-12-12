@@ -115,8 +115,6 @@ class _BackupScreenState extends ConsumerState<BackupScreen> {
 
   Widget _message(String message, Color color) => Builder(
     builder: (context) => AppCard(
-      color: color.withValues(alpha: 0.1),
-      borderColor: color.withValues(alpha: 0.5),
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Text(
         message,

@@ -177,9 +177,7 @@ class SpendingCalendar extends StatelessWidget {
             border: isSelected
                 ? null
                 : Border.all(
-                    color: overGoal
-                        ? scheme.error.withValues(alpha: 0.5)
-                        : scheme.border,
+                    color: overGoal ? scheme.error : scheme.border,
                     width: AppStroke.hairline,
                   ),
           ),

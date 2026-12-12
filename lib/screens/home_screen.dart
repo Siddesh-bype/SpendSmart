@@ -509,8 +509,11 @@ class _PendingPill extends StatelessWidget {
       button: true,
       label: '$count pending',
       child: Material(
-        color: scheme.warning.withValues(alpha: 0.12),
-        borderRadius: radius,
+        color: scheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: scheme.border, width: AppStroke.hairline),
+        ),
         child: InkWell(
           borderRadius: radius,
           onTap: onTap,

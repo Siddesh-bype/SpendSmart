@@ -61,7 +61,7 @@ class _PendingScreenState extends ConsumerState<PendingScreen> {
                       height: 14,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Icon(Icons.auto_awesome, color: scheme.primary),
+                  : Icon(Icons.rule_rounded, color: scheme.primary),
             ),
         ],
       ),
@@ -409,7 +409,7 @@ class _AiBatchCategorizeSheetState extends State<_AiBatchCategorizeSheet> {
             showGrabber: true,
             padding: EdgeInsets.zero,
             trailing: AppIconTile(
-              icon: Icons.auto_awesome,
+              icon: Icons.fact_check_outlined,
               color: scheme.primary,
             ),
           ),
@@ -450,10 +450,9 @@ class _AiBatchCategorizeSheetState extends State<_AiBatchCategorizeSheet> {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: confidenceColor.withValues(alpha: 0.12),
                       borderRadius: AppRadius.smAll,
                       border: Border.all(
-                        color: confidenceColor.withValues(alpha: 0.4),
+                        color: scheme.border,
                         width: AppStroke.hairline,
                       ),
                     ),
@@ -560,17 +559,16 @@ class _PendingTile extends ConsumerWidget {
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: 0.08),
                     borderRadius: AppRadius.smAll,
                     border: Border.all(
-                      color: scheme.primary.withValues(alpha: 0.4),
+                      color: scheme.border,
                       width: AppStroke.hairline,
                     ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.auto_awesome, size: 13, color: scheme.primary),
+                      Icon(Icons.rule_rounded, size: 13, color: scheme.primary),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(

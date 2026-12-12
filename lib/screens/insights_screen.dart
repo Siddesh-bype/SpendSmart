@@ -173,7 +173,7 @@ class InsightsScreen extends ConsumerWidget {
       return AppCard(
         child: Row(
           children: [
-            AppIconTile(icon: Icons.auto_awesome, color: scheme.muted),
+            AppIconTile(icon: Icons.info_outline_rounded, color: scheme.muted),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Text(
@@ -218,7 +218,10 @@ class InsightsScreen extends ConsumerWidget {
               Expanded(
                 child: Row(
                   children: [
-                    AppIconTile(icon: Icons.auto_awesome, color: tierColor),
+                    AppIconTile(
+                      icon: Icons.monitor_heart_outlined,
+                      color: tierColor,
+                    ),
                     const SizedBox(width: AppSpacing.sm),
                     Flexible(
                       child: Text(
@@ -239,9 +242,11 @@ class InsightsScreen extends ConsumerWidget {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: tierColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: tierColor.withValues(alpha: 0.4)),
+                  border: Border.all(
+                    color: scheme.border,
+                    width: AppStroke.hairline,
+                  ),
                 ),
                 child: Text(
                   '${report.score} / 100',
@@ -319,7 +324,6 @@ class InsightsScreen extends ConsumerWidget {
     return AppCard(
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       padding: const EdgeInsets.all(AppSpacing.md),
-      borderColor: color.withValues(alpha: 0.25),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -436,10 +440,10 @@ class InsightsScreen extends ConsumerWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: trendColor.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: trendColor.withValues(alpha: 0.4),
+                        color: scheme.border,
+                        width: AppStroke.hairline,
                       ),
                     ),
                     child: Text(
@@ -506,8 +510,6 @@ class InsightsScreen extends ConsumerWidget {
   }) {
     final theme = Theme.of(context);
     return AppCard(
-      color: color.withValues(alpha: 0.08),
-      borderColor: color.withValues(alpha: 0.25),
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Row(
         children: [
@@ -911,10 +913,10 @@ class _MerchantAlertsSectionState extends State<_MerchantAlertsSection> {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: color.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: color.withValues(alpha: 0.4),
+                              color: scheme.border,
+                              width: AppStroke.hairline,
                             ),
                           ),
                           child: Text(

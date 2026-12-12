@@ -46,10 +46,10 @@ class EmptyState extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: tint.withValues(alpha: 0.08),
+                color: scheme.surface,
                 borderRadius: BorderRadius.circular(AppRadius.card),
                 border: Border.all(
-                  color: tint.withValues(alpha: 0.18),
+                  color: scheme.border,
                   width: AppStroke.hairline,
                 ),
               ),

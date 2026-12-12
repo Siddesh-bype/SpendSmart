@@ -13,28 +13,92 @@ class AppTheme {
       onSurface: tokens.ink,
       muted: tokens.muted,
     );
+
+    // Container ramp, derived from the tokens so light and dark stay in step.
+    // Light climbs from paper to the pale-blue tint; dark climbs from the ink
+    // base through the elevated panel to a lighter top layer.
+    final surfaceLowest = isDark ? tokens.bg : tokens.surface;
+    final surfaceLow = isDark
+        ? tokens.surface
+        : Color.alphaBlend(
+            tokens.tint.withValues(alpha: 0.30),
+            tokens.surface,
+          );
+    final surfaceContainer = isDark
+        ? Color.alphaBlend(
+            tokens.elevated.withValues(alpha: 0.45),
+            tokens.surface,
+          )
+        : Color.alphaBlend(
+            tokens.tint.withValues(alpha: 0.48),
+            tokens.surface,
+          );
+    final surfaceHigh = isDark
+        ? tokens.elevated
+        : Color.alphaBlend(
+            tokens.tint.withValues(alpha: 0.70),
+            tokens.surface,
+          );
+    final surfaceHighest = isDark
+        ? Color.alphaBlend(tokens.ink.withValues(alpha: 0.08), tokens.elevated)
+        : tokens.elevated;
+
+    // Selected-state container: pale tint on paper, a deep blue-grey panel in
+    // dark mode (ink text on it clears 5.6:1).
+    final containerFill = isDark
+        ? Color.alphaBlend(
+            tokens.primary.withValues(alpha: 0.22),
+            tokens.elevated,
+          )
+        : tokens.tint;
+
     final scheme = ColorScheme(
       brightness: isDark ? Brightness.dark : Brightness.light,
       primary: tokens.primary,
       onPrimary: tokens.ctaText,
+      primaryContainer: containerFill,
+      onPrimaryContainer: tokens.ink,
       secondary: tokens.primary,
       onSecondary: tokens.ctaText,
+      secondaryContainer: containerFill,
+      onSecondaryContainer: tokens.ink,
       tertiary: tokens.success,
       onTertiary: tokens.ctaText,
+      tertiaryContainer: Color.alphaBlend(
+        tokens.success.withValues(alpha: 0.12),
+        tokens.surface,
+      ),
+      onTertiaryContainer: tokens.ink,
       error: tokens.error,
       onError: tokens.ctaText,
+      errorContainer: Color.alphaBlend(
+        tokens.error.withValues(alpha: 0.12),
+        tokens.surface,
+      ),
+      onErrorContainer: tokens.ink,
       surface: tokens.surface,
       onSurface: tokens.ink,
+      surfaceDim: isDark ? tokens.bg : surfaceLow,
+      surfaceBright: isDark ? surfaceHighest : tokens.surface,
+      surfaceContainerLowest: surfaceLowest,
+      surfaceContainerLow: surfaceLow,
+      surfaceContainer: surfaceContainer,
+      surfaceContainerHigh: surfaceHigh,
+      surfaceContainerHighest: surfaceHighest,
       onSurfaceVariant: tokens.muted,
-      surfaceContainerHighest: tokens.elevated,
       outline: tokens.border,
       outlineVariant: tokens.border,
+      shadow: Colors.black,
+      scrim: Colors.black,
+      inverseSurface: tokens.ink,
+      onInverseSurface: isDark ? Scheme.lightInk : Scheme.darkInk,
+      inversePrimary: isDark ? Scheme.lightPrimary : Scheme.lightTint,
+      surfaceTint: Colors.transparent,
     );
 
-    // Disabled pair: tint background with muted foreground. Light muted
-    // alone is only 4.17:1 on tint, so darken it locally (5.22:1 on tint);
-    // dark muted on tint (elevated) is 5.77:1 as-is.
-    final disabledForeground = isDark ? tokens.muted : const Color(0xFF4F5C6E);
+    // Disabled pair: tint background with muted foreground. Both themes clear
+    // 4.5:1 on their own tint now, so no bespoke colour is needed.
+    final disabledForeground = tokens.muted;
 
     return ThemeData(
       useMaterial3: true,
@@ -61,7 +125,10 @@ class AppTheme {
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: tokens.ctaFill,
         foregroundColor: tokens.ctaText,
-        elevation: 8,
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        highlightElevation: 0,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
       ),
       snackBarTheme: SnackBarThemeData(
@@ -270,7 +337,7 @@ class AppTheme {
         indicatorSize: TabBarIndicatorSize.label,
         dividerColor: tokens.border,
         overlayColor: WidgetStatePropertyAll(
-          tokens.primary.withValues(alpha: 0.06),
+          tokens.primary.withValues(alpha: 0.08),
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
@@ -296,6 +363,7 @@ class SchemeTheme {
     required this.muted,
     required this.border,
     required this.primary,
+    required this.accent,
     required this.ctaFill,
     required this.ctaText,
     required this.success,
@@ -311,7 +379,7 @@ class SchemeTheme {
     required this.focus,
   });
 
-  final Color bg, surface, elevated, tint, ink, muted, border, primary;
+  final Color bg, surface, elevated, tint, ink, muted, border, primary, accent;
   final Color ctaFill, ctaText;
   final Color success, warning, error;
   final Color categoryFood,
@@ -350,6 +418,7 @@ class SchemeTheme {
     muted: Scheme.darkMuted,
     border: Scheme.darkBorder,
     primary: Scheme.darkPrimary,
+    accent: Scheme.darkAccent,
     ctaFill: Scheme.darkCtaFill,
     ctaText: Scheme.darkCtaText,
     success: Scheme.darkSuccess,
@@ -374,6 +443,7 @@ class SchemeTheme {
     muted: Scheme.lightMuted,
     border: Scheme.lightBorder,
     primary: Scheme.lightPrimary,
+    accent: Scheme.lightAccent,
     ctaFill: Scheme.lightCtaFill,
     ctaText: Scheme.lightCtaText,
     success: Scheme.lightSuccess,
