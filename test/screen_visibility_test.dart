@@ -36,7 +36,6 @@ import 'package:spendsmart/screens/recurring_expense_screen.dart';
 import 'package:spendsmart/screens/report_screen.dart';
 import 'package:spendsmart/screens/settings_screen.dart';
 import 'package:spendsmart/screens/splash_screen.dart';
-import 'package:spendsmart/screens/spending_goals_screen.dart';
 import 'package:spendsmart/screens/transactions_screen.dart';
 import 'package:spendsmart/services/storage_service.dart';
 import 'package:spendsmart/utils/theme.dart';
@@ -104,7 +103,6 @@ void main() {
       'income': const IncomeScreen(),
       'recurring': const RecurringExpenseScreen(),
       'insights': const InsightsScreen(),
-      'goals': const SpendingGoalsScreen(),
       'PDF import': const PdfImportScreen(),
       'pending': const PendingScreen(),
       'notifications': const NotificationsScreen(),

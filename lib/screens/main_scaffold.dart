@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,11 +20,16 @@ class MainScaffold extends ConsumerStatefulWidget {
   ConsumerState<MainScaffold> createState() => _MainScaffoldState();
 }
 
-class _MainScaffoldState extends ConsumerState<MainScaffold> {
+class _MainScaffoldState extends ConsumerState<MainScaffold>
+    with WidgetsBindingObserver {
   int _currentIndex = 0;
   // Tab a tap is animating to; pages passed on the way are ignored.
   int? _tapTarget;
   late final PageController _pageController;
+  // One primary controller per tab so re-tapping the active tab can scroll
+  // that tab back to the top. Page scroll views pick this up by inheritance
+  // (Analytics can attach up to three, one per sub-tab).
+  final _scrollControllers = List.generate(5, (_) => ScrollController());
 
   final List<Widget> _screens = const [
     HomeScreen(),
@@ -36,23 +43,62 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
   void initState() {
     super.initState();
     _pageController = PageController();
-    // Generate any overdue recurring expenses on startup
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      ref
-          .read(recurringExpenseProvider.notifier)
-          .generateDueExpenses(ref.read(expenseProvider.notifier));
-    });
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _generateDue());
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pageController.dispose();
+    for (final controller in _scrollControllers) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
+  /// Charges whatever fell due while the app was not watching.
+  ///
+  /// A launch-only run misses the common case: the app stays resident for days
+  /// and a daily rule falls due in between.
+  void _generateDue() {
+    if (!mounted) return;
+    // Never a floating future: a failed storage write must not surface as an
+    // unhandled async error, and the next launch/resume retries it anyway.
+    unawaited(
+      ref
+          .read(recurringExpenseProvider.notifier)
+          .generateDueExpenses(ref.read(expenseProvider.notifier))
+          .catchError(
+            (Object error) => debugPrint('Recurring generation failed: $error'),
+          ),
+    );
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _generateDue();
+  }
+
+  /// Scrolls every scroll view attached to [index]'s controller back to the
+  /// top; Analytics keeps up to three attached (one per sub-tab).
+  void _scrollToTop(int index) {
+    final duration = AppMotion.duration(context, AppDuration.base);
+    final curve = AppMotion.curve(context, Curves.easeOutCubic);
+    for (final position in _scrollControllers[index].positions.toList()) {
+      if (duration == Duration.zero) {
+        position.jumpTo(0);
+      } else {
+        position.animateTo(0, duration: duration, curve: curve);
+      }
+    }
+  }
+
   void _onTabTap(int index) {
-    if (_currentIndex == index) return;
+    if (_currentIndex == index) {
+      _scrollToTop(index);
+      return;
+    }
     HapticFeedback.selectionClick();
     setState(() => _currentIndex = index);
     final duration = AppMotion.duration(context, AppDuration.base);
@@ -66,7 +112,11 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
             duration: duration,
             curve: AppMotion.curve(context, Curves.easeOutCubic),
           )
-          .whenComplete(() => _tapTarget = null);
+          .whenComplete(() {
+            // A rapid second tap replaces _tapTarget; only the latest
+            // animation may clear it.
+            if (_tapTarget == index) _tapTarget = null;
+          });
     }
   }
 
@@ -81,17 +131,25 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
   Widget build(BuildContext context) {
     final scheme = SchemeTheme.of(context);
 
-    return Scaffold(
+    final scaffold = Scaffold(
       extendBody: false,
       body: PageView(
         controller: _pageController,
         onPageChanged: _onPageChanged,
-        children: [for (final screen in _screens) _KeepAliveTab(child: screen)],
+        children: [
+          for (var i = 0; i < _screens.length; i++)
+            PrimaryScrollController(
+              controller: _scrollControllers[i],
+              child: _KeepAliveTab(child: _screens[i]),
+            ),
+        ],
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: scheme.surface,
-          border: Border(top: BorderSide(color: scheme.border, width: 1)),
+          border: Border(
+            top: BorderSide(color: scheme.border, width: AppStroke.hairline),
+          ),
         ),
         child: SafeArea(
           top: false,
@@ -150,6 +208,15 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
         ),
       ),
     );
+    // The four other screens are PageView bodies, not routes, so without this
+    // the system back button leaves the app from any tab.
+    return PopScope(
+      canPop: _currentIndex == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onTabTap(0);
+      },
+      child: scaffold,
+    );
   }
 
   // Returns inner widget only; Expanded wrapper is applied at call site.
@@ -171,8 +238,8 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
         child: InkResponse(
           onTap: () => _onTabTap(index),
           radius: 28,
-          splashColor: scheme.primary.withValues(alpha: 0.20),
-          highlightColor: scheme.primary.withValues(alpha: 0.10),
+          splashColor: scheme.primary.withValues(alpha: 0.12),
+          highlightColor: scheme.primary.withValues(alpha: 0.08),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
@@ -185,12 +252,14 @@ class _MainScaffoldState extends ConsumerState<MainScaffold> {
                   vertical: selected ? 6 : 4,
                 ),
                 decoration: BoxDecoration(
-                  color: selected ? scheme.primary : Colors.transparent,
-                  borderRadius: BorderRadius.circular(16),
+                  color: selected
+                      ? scheme.primary.withValues(alpha: 0.10)
+                      : Colors.transparent,
+                  borderRadius: AppRadius.fieldAll,
                 ),
                 child: Icon(
                   selected ? activeIcon : inactiveIcon,
-                  color: selected ? scheme.ctaText : scheme.muted,
+                  color: selected ? scheme.primary : scheme.muted,
                   size: selected ? 22 : 20,
                 ),
               ),

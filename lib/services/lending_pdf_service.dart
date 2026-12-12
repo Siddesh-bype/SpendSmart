@@ -9,6 +9,7 @@ class LendingPdfService {
   static Future<String> exportToPDF(
     List<Lending> lendings, {
     String currency = '₹',
+    String filterDescription = '',
   }) async {
     final document = PdfDocument();
     final page = document.pages.add();
@@ -59,6 +60,18 @@ class LendingPdfService {
       bounds: Rect.fromLTWH(20, 56, pageWidth - 40, 12),
     );
     y = 84;
+
+    // What the table below actually contains. The caller builds this from the
+    // live filter state; an empty string means no filter was applied.
+    if (filterDescription.isNotEmpty) {
+      graphics.drawString(
+        'Filter: $filterDescription',
+        subFont,
+        brush: PdfSolidBrush(grayText),
+        bounds: Rect.fromLTWH(20, y, pageWidth - 40, 12),
+      );
+      y += 16;
+    }
 
     // ── Summary section ────────────────────────────────────────────
     final active   = lendings.where((l) => !l.isSettled).toList();

@@ -7,9 +7,18 @@ import '../models/income.dart';
 import '../providers/income_provider.dart';
 import '../providers/app_settings_provider.dart';
 import '../utils/design.dart';
+import '../utils/date_extension.dart';
 import '../utils/financial_period.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/money_text.dart';
+import '../widgets/section_header.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_pill.dart';
+import '../widgets/ui/app_sheet.dart';
+import '../widgets/unsaved_changes.dart';
 
 class IncomeScreen extends ConsumerWidget {
   const IncomeScreen({super.key});
@@ -40,47 +49,18 @@ class IncomeScreen extends ConsumerWidget {
       (s, i) => s + i.amount,
     );
     final scheme = SchemeTheme.of(context);
+    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Income',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
+        title: const Text('Income'),
         actions: [
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.xs,
-              vertical: AppSpacing.sm,
-            ),
-            child: Material(
-              color: scheme.ctaFill,
-              borderRadius: AppRadius.mdAll,
-              child: InkWell(
-                borderRadius: AppRadius.mdAll,
-                onTap: () => _showAddSheet(context),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.sm + 2,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.add_rounded, size: 18, color: scheme.ctaText),
-                      const SizedBox(width: AppSpacing.xs),
-                      Text(
-                        'Add Income',
-                        style: TextStyle(
-                          color: scheme.ctaText,
-                          fontSize: AppType.body,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+            child: AppButton(
+              label: 'Add Income',
+              icon: Icons.add_rounded,
+              onPressed: () => _showAddSheet(context),
             ),
           ),
         ],
@@ -88,40 +68,38 @@ class IncomeScreen extends ConsumerWidget {
       body: Column(
         children: [
           // Summary card — solid surface + 1px border
-          Container(
+          AppCard(
             margin: const EdgeInsets.all(AppSpacing.lg),
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.xl,
               vertical: AppSpacing.lg,
             ),
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: scheme.border),
-            ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'This Period',
-                      style: TextStyle(
-                        color: scheme.muted,
-                        fontSize: AppType.caption,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'This Period',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: scheme.muted,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '$currency${NumberFormat('#,##0').format(thisPeriodTotal)}',
-                      style: TextStyle(
+                      const SizedBox(height: 4),
+                      MoneyText(
+                        thisPeriodTotal,
+                        currency: currency,
+                        decimals: true,
                         color: scheme.ink,
-                        fontSize: AppType.title,
-                        fontWeight: FontWeight.bold,
+                        size: AppType.title,
+                        weight: FontWeight.bold,
+                        autoShrink: true,
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 Icon(
                   Icons.trending_up_rounded,
@@ -133,35 +111,12 @@ class IncomeScreen extends ConsumerWidget {
           ),
 
           if (grouped.isEmpty)
-            Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.account_balance_wallet_outlined,
-                      size: 72,
-                      color: scheme.muted.withValues(alpha: 0.5),
-                    ),
-                    const SizedBox(height: 16),
-                    const Text(
-                      'No income recorded',
-                      style: TextStyle(
-                        fontSize: AppType.headline,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Use Add Income to log your salary, freelance, or any income.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: scheme.muted,
-                        fontSize: AppType.label,
-                      ),
-                    ),
-                  ],
-                ),
+            const Expanded(
+              child: EmptyState(
+                icon: Icons.account_balance_wallet_outlined,
+                title: 'No income recorded',
+                subtitle:
+                    'Use Add Income to log your salary, freelance, or any income.',
               ),
             )
           else
@@ -177,45 +132,47 @@ class IncomeScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Month header
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8, bottom: 4),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              entry.key.label,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: AppType.label,
-                                color: scheme.muted,
-                              ),
-                            ),
-                            Text(
-                              '$currency${NumberFormat('#,##0').format(monthTotal)}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: AppType.label,
-                                color: scheme.success,
-                              ),
-                            ),
-                          ],
+                      SectionHeader(
+                        title: entry.key.label,
+                        padding: const EdgeInsets.only(
+                          top: AppSpacing.sm,
+                          bottom: AppSpacing.xs,
+                        ),
+                        action: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 180),
+                          child: MoneyText(
+                            monthTotal,
+                            currency: currency,
+                            decimals: true,
+                            weight: FontWeight.bold,
+                            size: AppType.label,
+                            color: scheme.success,
+                            autoShrink: true,
+                            shrinkAlignment: Alignment.centerRight,
+                            textAlign: TextAlign.right,
+                          ),
                         ),
                       ),
-                      Card(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          side: BorderSide(color: scheme.border),
-                        ),
+                      AppCard(
+                        padding: EdgeInsets.zero,
+                        margin: const EdgeInsets.only(bottom: AppSpacing.md),
                         child: Column(
-                          children: entry.value
-                              .map(
-                                (inc) => _IncomeTile(
-                                  income: inc,
-                                  currency: currency,
+                          children: [
+                            for (var i = 0; i < entry.value.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: AppStroke.hairline,
+                                  thickness: AppStroke.hairline,
+                                  indent: AppSpacing.lg + 40 + AppSpacing.lg,
+                                  endIndent: AppSpacing.lg,
+                                  color: scheme.border,
                                 ),
-                              )
-                              .toList(),
+                              _IncomeTile(
+                                income: entry.value[i],
+                                currency: currency,
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ],
@@ -233,9 +190,9 @@ class IncomeScreen extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      isDismissible: false,
+      enableDrag: false,
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
       builder: (_) => const _AddIncomeSheet(),
     );
   }
@@ -251,6 +208,7 @@ class _IncomeTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scheme = SchemeTheme.of(context);
+    final theme = Theme.of(context);
     return ListTile(
       leading: CircleAvatar(
         backgroundColor: scheme.success.withValues(alpha: 0.15),
@@ -262,34 +220,61 @@ class _IncomeTile extends ConsumerWidget {
       ),
       title: Text(
         income.source,
-        style: const TextStyle(
+        style: theme.textTheme.titleSmall?.copyWith(
           fontWeight: FontWeight.w600,
-          fontSize: AppType.body,
         ),
       ),
       subtitle: Text(
         '${DateFormat('d MMM y').format(income.date)}${income.note.isNotEmpty ? ' · ${income.note}' : ''}',
-        style: TextStyle(fontSize: AppType.caption, color: scheme.muted),
+        style: theme.textTheme.bodySmall?.copyWith(color: scheme.muted),
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            '$currency${NumberFormat('#,##0').format(income.amount)}',
-            style: TextStyle(
-              color: scheme.success,
-              fontWeight: FontWeight.bold,
-              fontSize: AppType.body,
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 240),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: MoneyText(
+                income.amount,
+                currency: currency,
+                decimals: true,
+                color: scheme.success,
+                weight: FontWeight.bold,
+                size: AppType.body,
+                autoShrink: true,
+                shrinkAlignment: Alignment.centerRight,
+                textAlign: TextAlign.right,
+              ),
             ),
-          ),
-          const SizedBox(width: 4),
-          IconButton(
-            icon: Icon(Icons.close, size: 18, color: scheme.muted),
-            tooltip: 'Delete income',
-            onPressed: () => _delete(context, ref),
-          ),
-        ],
+            const SizedBox(width: 4),
+            AppIconButton(
+              icon: Icons.edit_outlined,
+              tooltip: 'Edit income',
+              color: scheme.muted,
+              onPressed: () => _edit(context),
+            ),
+            AppIconButton(
+              icon: Icons.close,
+              tooltip: 'Delete income',
+              color: scheme.muted,
+              onPressed: () => _delete(context, ref),
+            ),
+          ],
+        ),
       ),
+    );
+  }
+
+  /// Opens the same sheet as "Add Income", pre-filled with this entry.
+  void _edit(BuildContext context) {
+    HapticFeedback.lightImpact();
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
+      builder: (_) => _AddIncomeSheet(initial: income),
     );
   }
 
@@ -299,8 +284,12 @@ class _IncomeTile extends ConsumerWidget {
     HapticFeedback.mediumImpact();
     final messenger = ScaffoldMessenger.of(context);
     final scheme = SchemeTheme.of(context);
+    // Capture the notifier before the await: deleting removes this tile, so
+    // the UNDO callback cannot read `ref` afterwards (it throws on a
+    // disposed widget). The captured notifier outlives the tile.
+    final notifier = ref.read(incomeProvider.notifier);
     try {
-      await ref.read(incomeProvider.notifier).deleteIncome(income.id);
+      await notifier.deleteIncome(income.id);
     } catch (_) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Could not delete this income entry.')),
@@ -319,8 +308,7 @@ class _IncomeTile extends ConsumerWidget {
             onPressed: () {
               HapticFeedback.lightImpact();
               messenger.hideCurrentMaterialBanner();
-              ref
-                  .read(incomeProvider.notifier)
+              notifier
                   .addIncome(income)
                   .catchError(
                     (_) => messenger.showSnackBar(
@@ -345,7 +333,11 @@ class _IncomeTile extends ConsumerWidget {
 // ── Add income bottom sheet ───────────────────────────────────────────────────
 
 class _AddIncomeSheet extends ConsumerStatefulWidget {
-  const _AddIncomeSheet();
+  /// When [initial] is given the sheet edits that entry in place (same id)
+  /// instead of creating a new one.
+  final Income? initial;
+
+  const _AddIncomeSheet({this.initial});
 
   @override
   ConsumerState<_AddIncomeSheet> createState() => _AddIncomeSheetState();
@@ -355,6 +347,8 @@ class _AddIncomeSheetState extends ConsumerState<_AddIncomeSheet> {
   final _amountCtrl = TextEditingController();
   final _noteCtrl = TextEditingController();
   String _selectedSource = 'Salary';
+  late DateTime _date;
+  late DateTime _initialDate;
   bool _saving = false;
   String? _error;
   static const _sources = [
@@ -366,6 +360,53 @@ class _AddIncomeSheetState extends ConsumerState<_AddIncomeSheet> {
     'Other',
   ];
 
+  bool get _editing => widget.initial != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    // Date-only: the period grouping reads the calendar day, and a stray
+    // time-of-day would only risk drifting across a period boundary.
+    _date = dateOnly(initial?.date ?? DateTime.now());
+    _initialDate = _date;
+    if (initial != null) {
+      _amountCtrl.text = initial.amount.toString();
+      _noteCtrl.text = initial.note;
+      // Kept verbatim even when it is not one of the chips (e.g. restored
+      // from a backup) so an edit never silently relabels the source.
+      _selectedSource = initial.source;
+    }
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null && mounted) {
+      setState(() => _date = dateOnly(picked));
+    }
+  }
+
+  /// Edits diff against the stored entry; a new entry is dirty once anything
+  /// is typed, the source leaves its default, or the date leaves today.
+  bool _hasInput() {
+    final initial = widget.initial;
+    final dateChanged = !isSameDay(_date, _initialDate);
+    if (initial == null) {
+      return _amountCtrl.text.trim().isNotEmpty ||
+          _noteCtrl.text.trim().isNotEmpty ||
+          _selectedSource != 'Salary' ||
+          dateChanged;
+    }
+    if (parsePositiveAmount(_amountCtrl.text) != initial.amount) return true;
+    if (_noteCtrl.text.trim() != initial.note.trim()) return true;
+    return _selectedSource != initial.source || dateChanged;
+  }
+
   @override
   void dispose() {
     _amountCtrl.dispose();
@@ -374,6 +415,7 @@ class _AddIncomeSheetState extends ConsumerState<_AddIncomeSheet> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final amount = parsePositiveAmount(_amountCtrl.text);
     if (amount == null) {
       setState(() => _error = 'Enter a valid amount');
@@ -383,18 +425,21 @@ class _AddIncomeSheetState extends ConsumerState<_AddIncomeSheet> {
       _error = null;
       _saving = true;
     });
+    final income = Income(
+      // An edit keeps the original id; only a new entry mints one.
+      id: widget.initial?.id ?? const Uuid().v4(),
+      amount: amount,
+      source: _selectedSource,
+      date: _date,
+      note: _noteCtrl.text.trim(),
+    );
     try {
-      await ref
-          .read(incomeProvider.notifier)
-          .addIncome(
-            Income(
-              id: const Uuid().v4(),
-              amount: amount,
-              source: _selectedSource,
-              date: DateTime.now(),
-              note: _noteCtrl.text.trim(),
-            ),
-          );
+      final notifier = ref.read(incomeProvider.notifier);
+      if (_editing) {
+        await notifier.updateIncome(income);
+      } else {
+        await notifier.addIncome(income);
+      }
       if (mounted) Navigator.pop(context);
       HapticFeedback.mediumImpact();
     } catch (_) {
@@ -413,116 +458,104 @@ class _AddIncomeSheetState extends ConsumerState<_AddIncomeSheet> {
     final scheme = SchemeTheme.of(context);
     final currency = ref.read(appSettingsProvider).currency;
 
-    return Padding(
+    final sheet = Padding(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.muted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+            AppSheetHeader(
+              title: _editing ? 'Edit Income' : 'Log Income',
+              onClose: () => Navigator.of(context).maybePop(),
             ),
-            const SizedBox(height: 16),
-            Text(
-              'Log Income',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.lg,
+                AppSpacing.xl,
+                AppSpacing.xl,
               ),
-            ),
-            const SizedBox(height: 20),
-
-            // Source chips
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: _sources.map((src) {
-                final selected = _selectedSource == src;
-                return ChoiceChip(
-                  label: Text(src),
-                  selected: selected,
-                  selectedColor: scheme.ctaFill,
-                  labelStyle: TextStyle(
-                    color: selected ? scheme.ctaText : null,
-                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Source chips
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: _sources.map((src) {
+                      final selected = _selectedSource == src;
+                      return AppPill(
+                        label: src,
+                        selected: selected,
+                        onTap: () => setState(() => _selectedSource = src),
+                      );
+                    }).toList(),
                   ),
-                  onSelected: (_) => setState(() => _selectedSource = src),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 16),
+                  const SizedBox(height: AppSpacing.lg),
 
-            TextField(
-              controller: _amountCtrl,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: 'Amount ($currency)',
-                prefixIcon: const Icon(Icons.attach_money),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            TextField(
-              controller: _noteCtrl,
-              decoration: InputDecoration(
-                labelText: 'Note (optional)',
-                prefixIcon: const Icon(Icons.note_outlined),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error!,
-                style: TextStyle(color: scheme.error, fontSize: AppType.label),
-              ),
-            ],
-            const SizedBox(height: 20),
-
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _saving ? null : _save,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: scheme.ctaFill,
-                  foregroundColor: scheme.ctaText,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                  TextField(
+                    controller: _amountCtrl,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    autofocus: true,
+                    decoration: InputDecoration(
+                      labelText: 'Amount ($currency)',
+                      prefixIcon: const Icon(Icons.attach_money),
+                    ),
                   ),
-                ),
-                child: const Text(
-                  'Save',
-                  style: TextStyle(
-                    fontSize: AppType.headline,
-                    fontWeight: FontWeight.bold,
+                  const SizedBox(height: AppSpacing.md),
+
+                  // Date — mirrors the expense pickers (calendar icon + formatted
+                  // day) so income can be logged for the day it was received.
+                  AppButton(
+                    label: DateFormat('d MMM yyyy').format(_date),
+                    icon: Icons.calendar_today,
+                    variant: AppButtonVariant.secondary,
+                    expand: true,
+                    onPressed: _pickDate,
                   ),
-                ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  TextField(
+                    controller: _noteCtrl,
+                    decoration: InputDecoration(
+                      labelText: 'Note (optional)',
+                      prefixIcon: const Icon(Icons.note_outlined),
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      _error!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xl),
+
+                  AppButton(
+                    label: _editing ? 'Update' : 'Save',
+                    expand: true,
+                    loading: _saving,
+                    onPressed: _saving ? null : _save,
+                  ),
+                ],
               ),
             ),
           ],
         ),
       ),
+    );
+    return UnsavedChangesGuard(
+      hasChanges: _hasInput,
+      isBusy: () => _saving,
+      child: sheet,
     );
   }
 }

@@ -7,7 +7,11 @@ import '../providers/group_expense_provider.dart';
 import '../providers/app_settings_provider.dart';
 import '../utils/theme.dart';
 import '../utils/design.dart';
+import '../utils/participant_display.dart';
 import '../widgets/money_text.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_sheet.dart';
 
 class SettleUpSheet extends ConsumerStatefulWidget {
   final GroupExpense expense;
@@ -49,11 +53,83 @@ class _SettleUpSheetState extends ConsumerState<SettleUpSheet> {
     }
   }
 
+  Future<void> _unsettle() async {
+    // Settling only flips a flag, so undoing it is the same shape: no amounts
+    // or shares change, and balances recompute from the active expenses.
+    if (_saving || !widget.expense.isSettled) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(groupExpenseProvider.notifier)
+          .unsettleExpense(widget.expense.id);
+      if (!mounted) return;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.pop(context);
+      HapticFeedback.mediumImpact();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Marked as unsettled')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Could not unsettle this expense. Try again.';
+      });
+    }
+  }
+
   String _participantName(String id) {
     final match = widget.group.participants
         .where((p) => p.id == id)
         .firstOrNull;
-    return match?.name ?? 'Unknown';
+    return participantDisplayName(match?.name);
+  }
+
+  /// Net effect of the expense for one participant: the payer is out the
+  /// whole total but credited their own share back, everyone else is out
+  /// exactly their share. Settling stores no amount, so these rows are derived
+  /// from the same expense object the provider keeps and cannot disagree with
+  /// what is saved.
+  Widget _shareRow(
+    ParticipantShare share,
+    GroupExpense expense,
+    String paidByName,
+    String currency,
+    SchemeTheme scheme,
+  ) {
+    final net = share.participantId == expense.paidBy
+        ? expense.totalAmount - share.amount
+        : -share.amount;
+    final getsBack = net >= 0;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _participantName(share.participantId),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: scheme.muted, fontSize: AppType.label),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Text(
+            getsBack
+                ? 'gets back ${formatMoney(net, currency: currency, decimals: true)}'
+                : 'owes $paidByName ${formatMoney(net.abs(), currency: currency, decimals: true)}',
+            style: TextStyle(
+              color: getsBack ? scheme.success : scheme.error,
+              fontSize: AppType.label,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -64,115 +140,126 @@ class _SettleUpSheetState extends ConsumerState<SettleUpSheet> {
     final currency = ref.watch(appSettingsProvider).currency;
     final paidByName = _participantName(expense.paidBy);
 
+    final shareIds = {for (final s in expense.shares) s.participantId};
+    final displayShares = [
+      ...expense.shares,
+      for (final p in widget.group.participants)
+        if (!shareIds.contains(p.id))
+          ParticipantShare(participantId: p.id, amount: 0),
+    ];
+
     return Padding(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: scheme.muted.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: scheme.primary.withValues(alpha: 0.2)),
+          const AppSheetHeader(title: 'Settle Expense', showGrabber: true),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xl,
+              AppSpacing.lg,
+              AppSpacing.xl,
+              AppSpacing.xl,
             ),
             child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Icon(
-                  Icons.check_circle_outline,
-                  color: scheme.primary,
-                  size: 48,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Settle Expense',
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
+                AppCard(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.check_circle_outline,
+                        color: scheme.primary,
+                        size: 48,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        expense.description,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.muted,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        formatMoney(
+                          expense.totalAmount,
+                          currency: currency,
+                          decimals: true,
+                        ),
+                        style: TextStyle(
+                          fontSize: AppType.display,
+                          fontWeight: FontWeight.bold,
+                          color: scheme.primary,
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Paid by $paidByName',
+                        style: TextStyle(
+                          color: scheme.muted,
+                          fontSize: AppType.label,
+                        ),
+                      ),
+                      if (displayShares.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Divider(
+                          height: AppStroke.hairline,
+                          thickness: AppStroke.hairline,
+                          color: scheme.border,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        for (final share in displayShares)
+                          _shareRow(
+                            share,
+                            expense,
+                            paidByName,
+                            currency,
+                            scheme,
+                          ),
+                      ],
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  expense.description,
-                  style: TextStyle(color: scheme.muted, fontSize: AppType.body),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  formatMoney(
-                    expense.totalAmount,
-                    currency: currency,
-                    decimals: true,
+                const SizedBox(height: AppSpacing.lg),
+                if (_error != null) ...[
+                  Text(
+                    _error!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.error,
+                    ),
                   ),
-                  style: TextStyle(
-                    fontSize: AppType.display,
-                    fontWeight: FontWeight.bold,
-                    color: scheme.primary,
+                  const SizedBox(height: AppSpacing.sm),
+                ],
+                // A settled expense has exactly one action left. Rendering the dead
+                // "Already settled" CTA above a live Unsettle button made the
+                // disabled control look like the primary one.
+                if (!expense.isSettled)
+                  AppButton(
+                    label: _saving ? 'Saving…' : 'Mark as Settled',
+                    expand: true,
+                    onPressed: _saving ? null : _settle,
+                  )
+                else
+                  AppButton(
+                    label: 'Unsettle',
+                    variant: AppButtonVariant.danger,
+                    expand: true,
+                    onPressed: _saving ? null : _unsettle,
                   ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Paid by $paidByName',
-                  style: TextStyle(
-                    color: scheme.muted,
-                    fontSize: AppType.label,
-                  ),
+                const SizedBox(height: AppSpacing.sm),
+                AppButton(
+                  label: 'Cancel',
+                  variant: AppButtonVariant.ghost,
+                  expand: true,
+                  onPressed: _saving ? null : () => Navigator.pop(context),
                 ),
               ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          if (_error != null) ...[
-            Text(_error!, style: TextStyle(color: scheme.error)),
-            const SizedBox(height: 8),
-          ],
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton(
-              onPressed: _saving || expense.isSettled ? null : _settle,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: scheme.ctaFill,
-                foregroundColor: scheme.ctaText,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: Text(
-                _saving
-                    ? 'Saving…'
-                    : (expense.isSettled
-                          ? 'Already settled'
-                          : 'Mark as Settled'),
-                style: const TextStyle(
-                  fontSize: AppType.headline,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: TextButton(
-              onPressed: _saving ? null : () => Navigator.pop(context),
-              child: const Text('Cancel'),
             ),
           ),
         ],

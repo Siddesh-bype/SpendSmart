@@ -25,6 +25,18 @@ void main() {
     expect(parseSignedAmount(''), isNull);
   });
 
+  test('amountErrorMessage names the exact problem per field', () {
+    expect(amountErrorMessage(''), 'Enter an amount');
+    expect(amountErrorMessage('   '), 'Enter an amount');
+    expect(amountErrorMessage('abc'), 'Enter a valid amount');
+    expect(amountErrorMessage('NaN'), 'Enter a valid amount');
+    expect(amountErrorMessage('0'), 'Amount must be above zero');
+    expect(amountErrorMessage('-5'), 'Amount must be above zero');
+    expect(amountErrorMessage('10000000.01'), 'Amount is too large');
+    expect(amountErrorMessage('1,250.50'), isNull);
+    expect(amountErrorMessage('10000000'), isNull);
+  });
+
   test('splitEvenly hands out the rounding remainder in whole cents', () {
     // The regression: 100 across 7 rounded per-share drifts to 100.03 and
     // fails the sheet's own 0.02 tolerance.

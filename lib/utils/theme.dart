@@ -13,23 +13,92 @@ class AppTheme {
       onSurface: tokens.ink,
       muted: tokens.muted,
     );
+
+    // Container ramp, derived from the tokens so light and dark stay in step.
+    // Light climbs from paper to the pale-blue tint; dark climbs from the ink
+    // base through the elevated panel to a lighter top layer.
+    final surfaceLowest = isDark ? tokens.bg : tokens.surface;
+    final surfaceLow = isDark
+        ? tokens.surface
+        : Color.alphaBlend(
+            tokens.tint.withValues(alpha: 0.30),
+            tokens.surface,
+          );
+    final surfaceContainer = isDark
+        ? Color.alphaBlend(
+            tokens.elevated.withValues(alpha: 0.45),
+            tokens.surface,
+          )
+        : Color.alphaBlend(
+            tokens.tint.withValues(alpha: 0.48),
+            tokens.surface,
+          );
+    final surfaceHigh = isDark
+        ? tokens.elevated
+        : Color.alphaBlend(
+            tokens.tint.withValues(alpha: 0.70),
+            tokens.surface,
+          );
+    final surfaceHighest = isDark
+        ? Color.alphaBlend(tokens.ink.withValues(alpha: 0.08), tokens.elevated)
+        : tokens.elevated;
+
+    // Selected-state container: pale tint on paper, a deep blue-grey panel in
+    // dark mode (ink text on it clears 5.6:1).
+    final containerFill = isDark
+        ? Color.alphaBlend(
+            tokens.primary.withValues(alpha: 0.22),
+            tokens.elevated,
+          )
+        : tokens.tint;
+
     final scheme = ColorScheme(
       brightness: isDark ? Brightness.dark : Brightness.light,
       primary: tokens.primary,
       onPrimary: tokens.ctaText,
+      primaryContainer: containerFill,
+      onPrimaryContainer: tokens.ink,
       secondary: tokens.primary,
       onSecondary: tokens.ctaText,
+      secondaryContainer: containerFill,
+      onSecondaryContainer: tokens.ink,
       tertiary: tokens.success,
       onTertiary: tokens.ctaText,
+      tertiaryContainer: Color.alphaBlend(
+        tokens.success.withValues(alpha: 0.12),
+        tokens.surface,
+      ),
+      onTertiaryContainer: tokens.ink,
       error: tokens.error,
       onError: tokens.ctaText,
+      errorContainer: Color.alphaBlend(
+        tokens.error.withValues(alpha: 0.12),
+        tokens.surface,
+      ),
+      onErrorContainer: tokens.ink,
       surface: tokens.surface,
       onSurface: tokens.ink,
+      surfaceDim: isDark ? tokens.bg : surfaceLow,
+      surfaceBright: isDark ? surfaceHighest : tokens.surface,
+      surfaceContainerLowest: surfaceLowest,
+      surfaceContainerLow: surfaceLow,
+      surfaceContainer: surfaceContainer,
+      surfaceContainerHigh: surfaceHigh,
+      surfaceContainerHighest: surfaceHighest,
       onSurfaceVariant: tokens.muted,
-      surfaceContainerHighest: tokens.elevated,
       outline: tokens.border,
       outlineVariant: tokens.border,
+      shadow: Colors.black,
+      scrim: Colors.black,
+      inverseSurface: tokens.ink,
+      onInverseSurface: isDark ? Scheme.lightInk : Scheme.darkInk,
+      inversePrimary: isDark ? Scheme.lightPrimary : Scheme.lightTint,
+      surfaceTint: Colors.transparent,
     );
+
+    // Disabled pair: tint background with muted foreground. Both themes clear
+    // 4.5:1 on their own tint now, so no bespoke colour is needed.
+    final disabledForeground = tokens.muted;
 
     return ThemeData(
       useMaterial3: true,
@@ -46,13 +115,20 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
+        toolbarHeight: 56,
         foregroundColor: tokens.ink,
-        titleTextStyle: textTheme.titleLarge,
+        titleTextStyle: textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: tokens.ink,
+        ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: tokens.ctaFill,
         foregroundColor: tokens.ctaText,
-        elevation: 8,
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        highlightElevation: 0,
         shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
       ),
       snackBarTheme: SnackBarThemeData(
@@ -63,48 +139,73 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         shape: RoundedRectangleBorder(borderRadius: AppRadius.smAll),
-        side: BorderSide(color: tokens.border),
-        labelStyle: textTheme.labelLarge,
+        side: BorderSide(color: tokens.border, width: AppStroke.hairline),
+        labelStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w500),
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: AppSpacing.xs,
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
         ),
+        backgroundColor: tokens.surface,
+        selectedColor: tokens.primary.withValues(alpha: isDark ? 0.22 : 0.10),
       ),
       inputDecorationTheme: InputDecorationTheme(
         labelStyle: textTheme.bodyMedium?.copyWith(color: tokens.muted),
         hintStyle: textTheme.bodyMedium?.copyWith(
-          color: tokens.muted.withValues(alpha: 0.7),
+          color: tokens.muted.withValues(alpha: 0.65),
         ),
-        prefixIconColor: tokens.primary,
-        suffixIconColor: tokens.primary,
-        filled: isDark,
-        fillColor: tokens.elevated,
+        floatingLabelStyle: textTheme.labelMedium?.copyWith(
+          color: tokens.primary,
+          fontWeight: FontWeight.w600,
+        ),
+        prefixIconColor: tokens.muted,
+        suffixIconColor: tokens.muted,
+        // Flat filled field: a paper-white slab with a hairline, swapping to a
+        // single primary stroke on focus. Elevation and glow are gone.
+        filled: true,
+        fillColor: tokens.surface,
         border: OutlineInputBorder(
-          borderRadius: AppRadius.mdAll,
-          borderSide: BorderSide(color: tokens.border),
+          borderRadius: AppRadius.fieldAll,
+          borderSide: BorderSide(
+            color: tokens.border,
+            width: AppStroke.hairline,
+          ),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: AppRadius.mdAll,
-          borderSide: BorderSide(color: tokens.border, width: isDark ? 1 : 1.5),
+          borderRadius: AppRadius.fieldAll,
+          borderSide: BorderSide(
+            color: tokens.border,
+            width: AppStroke.hairline,
+          ),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: AppRadius.mdAll,
-          borderSide: BorderSide(color: tokens.focus, width: 2),
+          borderRadius: AppRadius.fieldAll,
+          borderSide: BorderSide(color: tokens.focus, width: 1.5),
+        ),
+        errorBorder: OutlineInputBorder(
+          borderRadius: AppRadius.fieldAll,
+          borderSide: BorderSide(color: tokens.error, width: 1.5),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: AppRadius.fieldAll,
+          borderSide: BorderSide(color: tokens.error, width: 1.5),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
-          vertical: AppSpacing.md,
+          vertical: AppSpacing.md + 2,
         ),
       ),
       cardTheme: CardThemeData(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-        elevation: isDark ? 2 : 1,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.cardAll,
+          side: BorderSide(color: tokens.border, width: AppStroke.hairline),
+        ),
+        elevation: 0,
         color: tokens.surface,
         surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.fieldAll),
         iconColor: tokens.muted,
         titleTextStyle: textTheme.titleSmall,
         subtitleTextStyle: textTheme.bodySmall,
@@ -117,13 +218,17 @@ class AppTheme {
       // Hairline rules: later phases build a "ledger rail" from these.
       dividerTheme: DividerThemeData(
         color: tokens.border,
-        thickness: 0.5,
+        thickness: AppStroke.hairline,
         space: 1,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: tokens.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.lgAll),
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.xl,
+          vertical: AppSpacing.xxl,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.cardAll),
         titleTextStyle: textTheme.titleMedium,
         contentTextStyle: textTheme.bodyMedium,
       ),
@@ -136,14 +241,18 @@ class AppTheme {
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: ButtonStyle(
-          textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
-          side: WidgetStatePropertyAll(BorderSide(color: tokens.border)),
+          textStyle: WidgetStatePropertyAll(
+            textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          side: WidgetStatePropertyAll(
+            BorderSide(color: tokens.border, width: AppStroke.hairline),
+          ),
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(borderRadius: AppRadius.smAll),
           ),
           backgroundColor: WidgetStateProperty.resolveWith(
             (s) => s.contains(WidgetState.selected)
-                ? tokens.primary.withValues(alpha: isDark ? 0.22 : 0.12)
+                ? tokens.primary.withValues(alpha: isDark ? 0.22 : 0.10)
                 : Colors.transparent,
           ),
           foregroundColor: WidgetStateProperty.resolveWith(
@@ -157,23 +266,53 @@ class AppTheme {
         style: ElevatedButton.styleFrom(
           backgroundColor: tokens.ctaFill,
           foregroundColor: tokens.ctaText,
-          textStyle: textTheme.labelLarge,
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+          disabledBackgroundColor: tokens.tint,
+          disabledForegroundColor: disabledForeground,
+          elevation: 0,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonAll),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: tokens.ctaFill,
+          foregroundColor: tokens.ctaText,
+          disabledBackgroundColor: tokens.tint,
+          disabledForegroundColor: disabledForeground,
+          elevation: 0,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonAll),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: tokens.primary,
-          textStyle: textTheme.labelLarge,
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+          disabledForegroundColor: disabledForeground,
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonAll),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: tokens.primary,
-          textStyle: textTheme.labelLarge,
-          side: BorderSide(color: tokens.border),
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
+          foregroundColor: tokens.ink,
+          disabledForegroundColor: disabledForeground,
+          minimumSize: const Size(0, 48),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
+          textStyle: textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+          side: BorderSide(color: tokens.border, width: AppStroke.hairline),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.buttonAll),
         ),
       ),
       switchTheme: SwitchThemeData(
@@ -187,14 +326,26 @@ class AppTheme {
               : tokens.border,
         ),
       ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: tokens.ink,
+        unselectedLabelColor: tokens.muted,
+        labelStyle: textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+        unselectedLabelStyle: textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w500,
+        ),
+        indicatorColor: tokens.primary,
+        indicatorSize: TabBarIndicatorSize.label,
+        dividerColor: tokens.border,
+        overlayColor: WidgetStatePropertyAll(
+          tokens.primary.withValues(alpha: 0.08),
+        ),
+      ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: tokens.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.lg),
-          ),
-        ),
+        modalBackgroundColor: tokens.surface,
+        modalBarrierColor: Colors.black.withValues(alpha: isDark ? 0.55 : 0.32),
+        shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
       ),
     );
   }
@@ -212,6 +363,7 @@ class SchemeTheme {
     required this.muted,
     required this.border,
     required this.primary,
+    required this.accent,
     required this.ctaFill,
     required this.ctaText,
     required this.success,
@@ -227,7 +379,7 @@ class SchemeTheme {
     required this.focus,
   });
 
-  final Color bg, surface, elevated, tint, ink, muted, border, primary;
+  final Color bg, surface, elevated, tint, ink, muted, border, primary, accent;
   final Color ctaFill, ctaText;
   final Color success, warning, error;
   final Color categoryFood,
@@ -250,6 +402,12 @@ class SchemeTheme {
     categoryOther,
   ];
 
+  /// Contrast-safe foreground color for a user-picked custom category color
+  /// when drawn on [bg] or [surface].
+  Color readableOnSurface(Color c, {Color? on}) => on != null
+      ? Scheme.readableOn(c, on)
+      : Scheme.readableOn(Scheme.readableOn(c, bg), surface);
+
   static const dark = SchemeTheme(
     bg: Scheme.darkBg,
     surface: Scheme.darkSurface,
@@ -260,6 +418,7 @@ class SchemeTheme {
     muted: Scheme.darkMuted,
     border: Scheme.darkBorder,
     primary: Scheme.darkPrimary,
+    accent: Scheme.darkAccent,
     ctaFill: Scheme.darkCtaFill,
     ctaText: Scheme.darkCtaText,
     success: Scheme.darkSuccess,
@@ -284,6 +443,7 @@ class SchemeTheme {
     muted: Scheme.lightMuted,
     border: Scheme.lightBorder,
     primary: Scheme.lightPrimary,
+    accent: Scheme.lightAccent,
     ctaFill: Scheme.lightCtaFill,
     ctaText: Scheme.lightCtaText,
     success: Scheme.lightSuccess,

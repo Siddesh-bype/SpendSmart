@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/category.dart';
 import '../models/custom_category.dart';
 import '../models/expense.dart';
+import '../utils/theme.dart';
 
 /// A stable category identity that is safe to use for grouping and filtering.
 ///
@@ -56,6 +57,12 @@ class ResolvedExpenseCategory {
   final bool missingReference;
 
   bool get isCustom => customCategoryId != null;
+
+  /// Theme-matched foreground color: per-theme token for built-in categories,
+  /// contrast-adjusted stored hue for custom categories.
+  Color themeColor(SchemeTheme scheme) => builtInCategory != null
+      ? scheme.categoryColors[builtInCategory!.index]
+      : scheme.readableOnSurface(color);
 }
 
 /// Resolves persisted expenses without coupling UI or export code to Hive.

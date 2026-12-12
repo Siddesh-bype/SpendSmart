@@ -11,6 +11,76 @@ import 'service_provider.dart';
 final customCategoryProvider = NotifierProvider<CustomCategoryNotifier,
     List<CustomCategory>>(CustomCategoryNotifier.new);
 
+/// Returns the user-facing error for [name], or null when it is acceptable.
+///
+/// Dialogs call this before popping so a rejected name keeps the form and the
+/// typed text on screen; the notifier throws the same message so a race
+/// between the check and the save still fails loudly.
+String? validateCategoryName(
+  String name,
+  List<CustomCategory> categories, {
+  String? excludeId,
+}) {
+  final normalized = name.trim();
+  if (normalized.isEmpty) return 'Category name is required.';
+  final duplicate = categories.any(
+    (value) =>
+        value.id != excludeId &&
+        !value.archived &&
+        value.name.toLowerCase() == normalized.toLowerCase(),
+  );
+  if (duplicate) return 'A category with this name already exists.';
+  return null;
+}
+
+/// Returns the user-facing error for combining [source] into [destination],
+/// or null when the merge is valid.
+String? validateCategoryMerge(
+  CustomCategory source,
+  CustomCategory destination,
+  List<CustomCategory> categories,
+) {
+  if (source.id == destination.id) {
+    return 'Choose two different categories.';
+  }
+  final byId = {for (final c in categories) c.id: c};
+  final liveSource = byId[source.id];
+  if (source.archived ||
+      source.mergedIntoId != null ||
+      liveSource == null ||
+      liveSource.archived ||
+      liveSource.mergedIntoId != null) {
+    return 'Only active categories can be combined.';
+  }
+  final liveDestination = byId[destination.id];
+  if (destination.archived ||
+      liveDestination == null ||
+      liveDestination.archived) {
+    return 'Only active categories can be combined.';
+  }
+  if (_wouldCreateMergeLoop(source.id, destination.id, categories)) {
+    return 'That combination would create a category loop.';
+  }
+  return null;
+}
+
+bool _wouldCreateMergeLoop(
+  String sourceId,
+  String destinationId,
+  List<CustomCategory> categories,
+) {
+  final byId = {for (final value in categories) value.id: value};
+  final visited = <String>{};
+  var current = destinationId;
+  while (visited.add(current)) {
+    if (current == sourceId) return true;
+    final next = byId[current]?.mergedIntoId;
+    if (next == null) return false;
+    current = next;
+  }
+  return true;
+}
+
 class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
   @override
   List<CustomCategory> build() =>
@@ -26,10 +96,8 @@ class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
     int colorValue = 0xFF9AB8EE,
   }) async {
     final normalized = name.trim();
-    if (normalized.isEmpty) throw ArgumentError('Category name is required.');
-    if (state.any((value) => value.name.toLowerCase() == normalized.toLowerCase() && !value.archived)) {
-      throw ArgumentError('A category with this name already exists.');
-    }
+    final error = validateCategoryName(name, state);
+    if (error != null) throw ArgumentError(error);
     await ref.read(storageServiceProvider).saveCustomCategory(
           CustomCategory(
             id: const Uuid().v4(),
@@ -43,15 +111,8 @@ class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
 
   Future<void> rename(CustomCategory category, String name) async {
     final normalized = name.trim();
-    if (normalized.isEmpty) throw ArgumentError('Category name is required.');
-    if (state.any(
-      (value) =>
-          value.id != category.id &&
-          !value.archived &&
-          value.name.toLowerCase() == normalized.toLowerCase(),
-    )) {
-      throw ArgumentError('A category with this name already exists.');
-    }
+    final error = validateCategoryName(name, state, excludeId: category.id);
+    if (error != null) throw ArgumentError(error);
     final updated = category.copyWith(name: normalized);
     await ref.read(storageServiceProvider).saveCustomCategory(updated);
     _reload();
@@ -67,6 +128,14 @@ class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
     if (category.mergedIntoId != null) {
       throw StateError('A merged category cannot be restored.');
     }
+    // Restoring an archived category must not shadow an active one with the
+    // same name; add/rename enforce the same rule.
+    final error = validateCategoryName(
+      category.name,
+      state,
+      excludeId: category.id,
+    );
+    if (error != null) throw ArgumentError(error);
     await ref
         .read(storageServiceProvider)
         .saveCustomCategory(category.copyWith(archived: false));
@@ -91,20 +160,23 @@ class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
         'Remove or reassign this category\'s budget before deleting it.',
       );
     }
+    // A merged category still points here; deleting the target would break
+    // backup validation, which requires merge targets to exist.
+    final isMergeTarget = storage
+        .getAllCustomCategories()
+        .any((value) => value.mergedIntoId == category.id);
+    if (isMergeTarget) {
+      throw StateError(
+        'Another category is combined into this one. Restore or reassign it first.',
+      );
+    }
     await storage.deleteCustomCategory(category.id);
     _reload();
   }
 
   Future<void> merge(CustomCategory source, CustomCategory destination) async {
-    if (source.id == destination.id) {
-      throw ArgumentError('Choose two different categories.');
-    }
-    if (source.archived || destination.archived) {
-      throw ArgumentError('Only active categories can be combined.');
-    }
-    if (_wouldCreateMergeLoop(source.id, destination.id)) {
-      throw ArgumentError('That combination would create a category loop.');
-    }
+    final error = validateCategoryMerge(source, destination, state);
+    if (error != null) throw ArgumentError(error);
     final storage = ref.read(storageServiceProvider);
     final affected = storage.expenseBox.values
         .where((expense) => expense.customCategoryId == source.id)
@@ -161,24 +233,5 @@ class CustomCategoryNotifier extends Notifier<List<CustomCategory>> {
       );
     }
     await storage.deleteBudget(sourceBudget);
-  }
-
-  bool _wouldCreateMergeLoop(String sourceId, String destinationId) {
-    final visited = <String>{};
-    var current = destinationId;
-    while (visited.add(current)) {
-      if (current == sourceId) return true;
-      CustomCategory? category;
-      for (final value in state) {
-        if (value.id == current) {
-          category = value;
-          break;
-        }
-      }
-      final next = category?.mergedIntoId;
-      if (next == null) return false;
-      current = next;
-    }
-    return true;
   }
 }

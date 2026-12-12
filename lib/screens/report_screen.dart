@@ -12,8 +12,13 @@ import '../services/expense_category_resolver.dart';
 import '../services/report_service.dart';
 import '../utils/design.dart';
 import '../utils/date_extension.dart';
-import '../utils/theme.dart';
 import '../widgets/money_text.dart';
+import '../widgets/section_header.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_list_row.dart';
+import '../widgets/ui/app_pill.dart';
+import '../widgets/ui/app_stat.dart';
 
 class ReportScreen extends ConsumerStatefulWidget {
   const ReportScreen({super.key});
@@ -60,39 +65,52 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       configuration,
       catalog: catalog,
     );
-    final scheme = SchemeTheme.of(context);
-
+    // Uncategorized expenses in the selected range that the current
+    // configuration leaves out: only "All categories" with the
+    // include-uncategorized switch off excludes them from the report.
+    final excludedUncategorizedCount =
+        _category == null && _customCategoryId == null && !_includeUncategorized
+        ? expenses
+              .where(
+                (expense) =>
+                    expense.isUncategorized && _range.contains(expense.date),
+              )
+              .length
+        : 0;
     return Scaffold(
       appBar: AppBar(title: const Text('Report Center')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.sm,
+          AppSpacing.lg,
+          AppSpacing.xl,
+        ),
         children: [
-          Text('DATE RANGE', style: _sectionStyle(scheme)),
-          const SizedBox(height: 8),
+          const SectionHeader(title: 'DATE RANGE'),
           Wrap(
-            spacing: 8,
-            runSpacing: 8,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
             children: ReportPreset.values
                 .map(
-                  (preset) => ChoiceChip(
-                    label: Text(preset.label),
+                  (preset) => AppPill(
+                    label: preset.label,
                     selected: _preset == preset,
-                    onSelected: (_) =>
+                    onTap: () =>
                         _selectPreset(preset, settings.startingDayOfMonth),
                   ),
                 )
                 .toList(),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
           _rangeButton(
             context,
             icon: Icons.date_range_outlined,
             label: _rangeLabel(_range),
             onTap: _chooseCustomRange,
           ),
-          const SizedBox(height: 24),
-          Text('FILTERS', style: _sectionStyle(scheme)),
-          const SizedBox(height: 8),
+          const SizedBox(height: AppSpacing.xl),
+          const SectionHeader(title: 'FILTERS'),
           DropdownButtonFormField<String>(
             isExpanded: true,
             initialValue: _selectedCategoryValue(catalog),
@@ -133,15 +151,34 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
               }
             }),
           ),
-          const SizedBox(height: 8),
-          SwitchListTile.adaptive(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Include uncategorized'),
-            subtitle: const Text('Include expenses awaiting a category'),
-            value: _includeUncategorized,
-            onChanged: (value) => setState(() => _includeUncategorized = value),
+          const SizedBox(height: AppSpacing.sm),
+          AppListRow(
+            title: 'Include uncategorized',
+            subtitle: 'Include expenses awaiting a category',
+            trailing: Switch.adaptive(
+              value: _includeUncategorized,
+              onChanged: (value) =>
+                  setState(() => _includeUncategorized = value),
+            ),
+            // Tapping the row (including its title) toggles too, as the
+            // previous SwitchListTile did.
+            onTap: () =>
+                setState(() => _includeUncategorized = !_includeUncategorized),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 0,
+              vertical: AppSpacing.xs,
+            ),
           ),
-          const SizedBox(height: 8),
+          if (excludedUncategorizedCount > 0) ...[
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Text(
+                '$excludedUncategorizedCount uncategorized not included',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
           DropdownButtonFormField<ReportSortOrder>(
             isExpanded: true,
             initialValue: _sortOrder,
@@ -159,25 +196,28 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
               if (value != null) setState(() => _sortOrder = value);
             },
           ),
-          const SizedBox(height: 24),
-          _previewCard(report, settings.currency, scheme),
-          const SizedBox(height: 16),
+          const SizedBox(height: AppSpacing.xl),
+          _previewCard(report, settings.currency),
+          const SizedBox(height: AppSpacing.lg),
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.picture_as_pdf_outlined),
-                  label: const Text('Share PDF'),
+                child: AppButton(
+                  label: 'Share PDF',
+                  icon: Icons.picture_as_pdf_outlined,
+                  variant: AppButtonVariant.secondary,
+                  expand: true,
                   onPressed: report.expenses.isEmpty || _isExporting
                       ? null
                       : () => _sharePdf(report, settings.currency),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
-                child: ElevatedButton.icon(
-                  icon: const Icon(Icons.table_chart_outlined),
-                  label: const Text('Share CSV'),
+                child: AppButton(
+                  label: 'Share CSV',
+                  icon: Icons.table_chart_outlined,
+                  expand: true,
                   onPressed: report.expenses.isEmpty || _isExporting
                       ? null
                       : () => _shareCsv(report),
@@ -186,11 +226,11 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
             ],
           ),
           if (report.expenses.isEmpty) ...[
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             Text(
               'No expenses match these settings. Adjust the range or filters to export a report.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: scheme.muted),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
         ],
@@ -198,69 +238,50 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     );
   }
 
-  TextStyle _sectionStyle(SchemeTheme scheme) => TextStyle(
-    color: scheme.muted,
-    fontSize: AppType.label,
-    fontWeight: FontWeight.bold,
-    letterSpacing: 1.2,
-  );
-
   Widget _rangeButton(
     BuildContext context, {
     required IconData icon,
     required String label,
     required VoidCallback onTap,
-  }) => OutlinedButton.icon(
+  }) => AppButton(
+    label: label,
+    icon: icon,
+    variant: AppButtonVariant.secondary,
+    expand: true,
     onPressed: onTap,
-    icon: Icon(icon),
-    label: Text(label),
-    style: OutlinedButton.styleFrom(
-      minimumSize: const Size.fromHeight(48),
-      alignment: Alignment.centerLeft,
-    ),
   );
 
-  Widget _previewCard(ReportData report, String currency, SchemeTheme scheme) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(color: scheme.border),
-      ),
+  Widget _previewCard(ReportData report, String currency) {
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.xl),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('REPORT PREVIEW', style: _sectionStyle(scheme)),
-          const SizedBox(height: 12),
-          Text(
-            _rangeLabel(report.configuration.range),
-            style: const TextStyle(fontWeight: FontWeight.w600),
+          const AppCardHeader(title: 'REPORT PREVIEW'),
+          Builder(
+            builder: (context) => Text(
+              _rangeLabel(report.configuration.range),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
           ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: _metric(
-                  'Transactions',
-                  '${report.expenses.length}',
-                  scheme,
+          const SizedBox(height: AppSpacing.md),
+          AppStatStrip(
+            stats: [
+              AppStat(
+                label: 'Transactions',
+                value: '${report.expenses.length}',
+              ),
+              AppStat(
+                label: 'Total',
+                value: formatMoney(
+                  report.total,
+                  currency: currency,
+                  decimals: true,
                 ),
               ),
-              Expanded(
-                child: _metric(
-                  'Total',
-                  formatMoney(report.total, currency: currency, decimals: true),
-                  scheme,
-                ),
-              ),
-              Expanded(
-                child: _metric(
-                  'Days',
-                  '${report.configuration.range.dayCount}',
-                  scheme,
-                ),
+              AppStat(
+                label: 'Days',
+                value: '${report.configuration.range.dayCount}',
               ),
             ],
           ),
@@ -268,23 +289,6 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
       ),
     );
   }
-
-  Widget _metric(String label, String value, SchemeTheme scheme) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        label,
-        style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
-      ),
-      const SizedBox(height: 4),
-      Text(
-        value,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontWeight: FontWeight.bold),
-      ),
-    ],
-  );
 
   void _selectPreset(ReportPreset preset, int startingDay) {
     if (preset == ReportPreset.custom) {

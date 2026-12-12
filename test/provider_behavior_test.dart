@@ -12,6 +12,7 @@ import 'package:spendsmart/models/group_expense.dart';
 import 'package:spendsmart/models/split_group.dart';
 import 'package:spendsmart/providers/app_settings_provider.dart';
 import 'package:spendsmart/providers/expense_provider.dart';
+import 'package:spendsmart/providers/group_expense_provider.dart';
 import 'package:spendsmart/providers/group_provider.dart';
 import 'package:spendsmart/providers/notification_provider.dart';
 import 'package:spendsmart/providers/service_provider.dart';
@@ -98,6 +99,41 @@ void main() {
     expect(storage.expenses, hasLength(1));
   });
 
+  test('categorizing an existing expense persists and returns true', () async {
+    final storage = _FakeStorage(expenses: [_expense('id', 'Coffee')]);
+    final container = ProviderContainer(
+      overrides: [storageServiceProvider.overrideWithValue(storage)],
+    );
+    addTearDown(container.dispose);
+
+    final result = await container
+        .read(expenseProvider.notifier)
+        .categorizeExpense('id', Category.transport);
+
+    expect(result, isTrue);
+    expect(storage.expenses.single.category, Category.transport);
+    expect(storage.expenses.single.isUncategorized, isFalse);
+    expect(
+      container.read(expenseProvider).single.category,
+      Category.transport,
+    );
+  });
+
+  test('categorizing a missing expense returns false and writes nothing', () async {
+    final storage = _FakeStorage();
+    final container = ProviderContainer(
+      overrides: [storageServiceProvider.overrideWithValue(storage)],
+    );
+    addTearDown(container.dispose);
+
+    final result = await container
+        .read(expenseProvider.notifier)
+        .categorizeExpense('missing', Category.food);
+
+    expect(result, isFalse);
+    expect(storage.expenses, isEmpty);
+  });
+
   test('deleting a group also removes its expenses', () async {
     final group = SplitGroup(
       id: 'group',
@@ -130,6 +166,42 @@ void main() {
 
     expect(storage.groups, isEmpty);
     expect(storage.groupExpenses, isEmpty);
+  });
+
+  test('settling then unsettling a group expense preserves the row', () async {
+    final storage = _FakeStorage(
+      groupExpenses: [
+        GroupExpense(
+          id: 'expense',
+          groupId: 'group',
+          description: 'Hotel',
+          totalAmount: 120,
+          paidBy: 'b',
+          shares: [
+            ParticipantShare(participantId: 'a', amount: 60),
+            ParticipantShare(participantId: 'b', amount: 60),
+          ],
+          date: DateTime(2026),
+        ),
+      ],
+    );
+    final container = ProviderContainer(
+      overrides: [storageServiceProvider.overrideWithValue(storage)],
+    );
+    addTearDown(container.dispose);
+    final notifier = container.read(groupExpenseProvider.notifier);
+
+    await notifier.settleExpense('expense');
+    expect(container.read(groupExpenseProvider).single.isSettled, isTrue);
+
+    // Unsettling is a flag flip: the same row comes back, not a new one.
+    await notifier.unsettleExpense('expense');
+    final row = container.read(groupExpenseProvider).single;
+    expect(row.isSettled, isFalse);
+    expect(row.totalAmount, 120);
+    expect(row.paidBy, 'b');
+    expect(storage.groupExpenses.single.isSettled, isFalse);
+    expect(storage.groupExpenses, hasLength(1));
   });
 
   test(
@@ -458,6 +530,12 @@ class _FakeStorage extends StorageService {
 
   @override
   List<GroupExpense> getAllGroupExpenses() => List.of(groupExpenses);
+
+  @override
+  Future<void> saveGroupExpense(GroupExpense expense) async {
+    groupExpenses.removeWhere((e) => e.id == expense.id);
+    groupExpenses.add(expense);
+  }
 
   @override
   Future<void> deleteGroupExpense(String id) async {

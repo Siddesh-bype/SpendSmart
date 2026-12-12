@@ -19,6 +19,7 @@ import '../models/merchant_memory.dart';
 import '../models/recurring_expense.dart';
 import '../models/split_group.dart';
 import 'storage_service.dart';
+import '../utils/participant_display.dart';
 
 /// Thrown when a selected backup is not a supported SpendSmart backup.
 class BackupFormatException implements Exception {
@@ -393,6 +394,13 @@ class BackupSnapshot {
     if (value is! String) throw BackupFormatException('$label must be text.');
     return value;
   }
+
+  /// Participant names were never validated, and a blank one makes group
+  /// detail index an empty string. Substitute a placeholder instead of
+  /// rejecting: this runs on snapshot creation too, so a rejection would also
+  /// stop an existing user with such a group from making any backup.
+  static String _participantName(dynamic value, String label) =>
+      participantDisplayName(_text(value, label));
 
   static String? _nullableString(dynamic value, String label) {
     if (value == null) return null;
@@ -777,7 +785,7 @@ class BackupSnapshot {
       participants.add(
         Participant(
           id: _string(participant['id'], 'participant id'),
-          name: _text(participant['name'], 'participant name'),
+          name: _participantName(participant['name'], 'participant name'),
           avatarColorValue: _integer(
             participant['avatarColorValue'],
             'participant avatarColorValue',
@@ -900,15 +908,18 @@ class _BackupEntry {
 class BackupPreview {
   final Map<String, int> newRecords;
   final Map<String, int> skippedRecords;
-  final List<String> preferenceKeys;
+  final Map<String, dynamic> preferenceValues;
 
   const BackupPreview({
     required this.newRecords,
     required this.skippedRecords,
-    required this.preferenceKeys,
+    required this.preferenceValues,
   });
 
-  int get preferences => preferenceKeys.length;
+  /// Keys only, sorted. Kept for callers that do not need the values.
+  List<String> get preferenceKeys => preferenceValues.keys.toList()..sort();
+
+  int get preferences => preferenceValues.length;
 
   int get totalNewRecords =>
       newRecords.values.fold(0, (sum, value) => sum + value);
@@ -928,6 +939,7 @@ class BackupRestoreResult {
   });
 
   int get totalInserted => inserted.values.fold(0, (sum, value) => sum + value);
+  int get totalSkipped => skipped.values.fold(0, (sum, value) => sum + value);
 }
 
 /// Creates and restores a complete, local-only JSON snapshot.
@@ -1120,8 +1132,23 @@ class BackupService {
     return BackupPreview(
       newRecords: newRecords,
       skippedRecords: skippedRecords,
-      preferenceKeys: snapshot.preferences.keys.toList()..sort(),
+      preferenceValues: Map.unmodifiable(
+        _effectivePreferences(snapshot.preferences),
+      ),
     );
+  }
+
+  /// The preferences a restore would actually write. The legacy monthlyIncome
+  /// alias is dropped when the canonical monthlyBudget key is present, exactly
+  /// as restore has always done; preview and restore share this one rule.
+  static Map<String, dynamic> _effectivePreferences(
+    Map<String, dynamic> raw,
+  ) {
+    final values = Map<String, dynamic>.from(raw);
+    if (values.containsKey('monthlyBudget')) {
+      values.remove('monthlyIncome');
+    }
+    return values;
   }
 
   Future<BackupRestoreResult> restoreJson(String json) async {
@@ -1129,8 +1156,12 @@ class BackupService {
   }
 
   /// Merge restore: existing Hive keys are never overwritten. Preferences are
-  /// singular settings, so a valid backup value replaces that setting.
-  Future<BackupRestoreResult> restore(BackupSnapshot snapshot) async {
+  /// singular settings, so a valid backup value replaces that setting; pass
+  /// [restorePreferences] false to leave this device's settings untouched.
+  Future<BackupRestoreResult> restore(
+    BackupSnapshot snapshot, {
+    bool restorePreferences = true,
+  }) async {
     // Callers normally pass a parsed file, but revalidate this public entry
     // point as well so no invalid in-memory snapshot can mutate local data.
     snapshot = BackupSnapshot.fromJson(snapshot.toJson());
@@ -1208,20 +1239,19 @@ class BackupService {
       snapshot.customCategories,
     );
 
-    final preferenceValues = Map<String, dynamic>.from(snapshot.preferences);
-    // Prefer the current canonical key if an older backup contains both
-    // monthly-budget aliases.
-    if (preferenceValues.containsKey('monthlyBudget')) {
-      preferenceValues.remove('monthlyIncome');
-    }
-    for (final entry in preferenceValues.entries) {
-      await _setPreference(entry.key, entry.value);
+    var preferenceCount = 0;
+    if (restorePreferences) {
+      final preferenceValues = _effectivePreferences(snapshot.preferences);
+      for (final entry in preferenceValues.entries) {
+        await _setPreference(entry.key, entry.value);
+      }
+      preferenceCount = preferenceValues.length;
     }
 
     return BackupRestoreResult(
       inserted: inserted,
       skipped: skipped,
-      preferences: preferenceValues.length,
+      preferences: preferenceCount,
     );
   }
 

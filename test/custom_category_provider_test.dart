@@ -161,4 +161,99 @@ void main() {
     await ref.read(customCategoryProvider.notifier).delete(c);
     expect(storage.customCategoryBox.get(c.id), isNull);
   });
+
+  test('unarchive clears archived', () async {
+    final c = category('cat', 'Subscriptions');
+    await storage.saveCustomCategory(c.copyWith(archived: true));
+    final ref = container();
+    addTearDown(ref.dispose);
+
+    await ref.read(customCategoryProvider.notifier).unarchive(c);
+
+    expect(ref.read(customCategoryProvider).single.archived, isFalse);
+    expect(storage.customCategoryBox.get(c.id)!.archived, isFalse);
+  });
+
+  test('unarchive refuses a merged category', () async {
+    final merged = category('merged', 'Old')
+      ..archived = true
+      ..mergedIntoId = 'target';
+    await storage.saveCustomCategory(merged);
+    final ref = container();
+    addTearDown(ref.dispose);
+
+    await expectLater(
+      ref.read(customCategoryProvider.notifier).unarchive(merged),
+      throwsA(isA<StateError>()),
+    );
+    expect(storage.customCategoryBox.get('merged')!.archived, isTrue);
+  });
+
+  test('unarchive refuses a name an active category already uses', () async {
+    await storage.saveCustomCategory(category('active', 'Subscriptions'));
+    final old = category('old', 'Subscriptions')..archived = true;
+    await storage.saveCustomCategory(old);
+    final ref = container();
+    addTearDown(ref.dispose);
+
+    await expectLater(
+      ref.read(customCategoryProvider.notifier).unarchive(old),
+      throwsA(isA<ArgumentError>()),
+    );
+    expect(storage.customCategoryBox.get('old')!.archived, isTrue);
+  });
+
+  test('delete is blocked while another category merges into it', () async {
+    // Deleting the merge target breaks backup validation, which requires the
+    // target to exist.
+    final target = category('target', 'New');
+    final source = category('source', 'Old')
+      ..archived = true
+      ..mergedIntoId = target.id;
+    await storage.saveCustomCategory(target);
+    await storage.saveCustomCategory(source);
+    final ref = container();
+    addTearDown(ref.dispose);
+
+    await expectLater(
+      ref.read(customCategoryProvider.notifier).delete(target),
+      throwsA(isA<StateError>()),
+    );
+    expect(storage.customCategoryBox.get(target.id), isNotNull);
+  });
+
+  test('delete succeeds when nothing references the category', () async {
+    final c = category('cat', 'Unused');
+    await storage.saveCustomCategory(c);
+    final ref = container();
+    addTearDown(ref.dispose);
+
+    await ref.read(customCategoryProvider.notifier).delete(c);
+
+    expect(storage.customCategoryBox.get(c.id), isNull);
+  });
+
+  group('validateCategoryName', () {
+    test('rejects empty and duplicate names', () {
+      final categories = [category('a', 'Subscriptions')];
+
+      expect(
+        validateCategoryName('   ', categories),
+        'Category name is required.',
+      );
+      expect(
+        validateCategoryName(' subscriptions ', categories),
+        'A category with this name already exists.',
+      );
+    });
+
+    test('excludeId lets a category keep its own name', () {
+      final categories = [category('a', 'Subscriptions')];
+
+      expect(
+        validateCategoryName('Subscriptions', categories, excludeId: 'a'),
+        isNull,
+      );
+    });
+  });
 }

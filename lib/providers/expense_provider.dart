@@ -33,15 +33,18 @@ class ExpenseNotifier extends Notifier<List<Expense>> {
     _loadExpenses();
   }
 
-  Future<void> categorizeExpense(String id, Category category) async {
+  /// Returns false when [id] no longer exists, so callers do not report a
+  /// success snackbar for a no-op.
+  Future<bool> categorizeExpense(String id, Category category) async {
     final index = state.indexWhere((e) => e.id == id);
-    if (index == -1) return; // expense was deleted before categorization
+    if (index == -1) return false; // expense was deleted before categorization
     final updated = state[index].copyWith(
       category: category,
       isUncategorized: false,
     );
     await ref.read(storageServiceProvider).saveExpense(updated);
     _loadExpenses();
+    return true;
   }
 
   /// Batch-import: saves all non-duplicate expenses in one pass, then reloads

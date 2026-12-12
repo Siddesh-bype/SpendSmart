@@ -45,9 +45,25 @@ void main() {
         totalDays: 30,
       );
 
-      expect(report.score, greaterThanOrEqualTo(80));
+      expect(report, isNotNull);
+      expect(report!.score, greaterThanOrEqualTo(80));
       expect(report.tier, HealthScoreTier.excellent);
       expect(report.summary.isNotEmpty, true);
+    });
+
+    // A brand-new user has no budget. Scoring the criteria that cannot fail
+    // without one handed them exactly 85 / 100 and the "excellent" tier.
+    test('no budget yields no health report', () {
+      final report = FinancialCalculationEngine.evaluateHealthScore(
+        currentSpend: 4000,
+        budget: 0,
+        recurringTotal: 1000,
+        categorySpends: {'food': 4000},
+        daysElapsed: 15,
+        totalDays: 30,
+      );
+
+      expect(report, isNull);
     });
 
     test('optimizeGroupSettlements minimizes multi-party debts to fewest transactions', () {
@@ -105,7 +121,22 @@ void main() {
 
       expect(review.totalSpend, 3000.0);
       expect(review.recommendations.isNotEmpty, true);
-      expect(review.healthReport.score, greaterThan(0));
+      expect(review.healthReport!.score, greaterThan(0));
+    });
+
+    test('a review with no budget carries no health report and no score prose',
+        () {
+      final review = AiFinancialAdvisorService.generateReview(
+        allExpenses: const [],
+        budgets: const [],
+        settings: AppSettings(currency: '₹'),
+      );
+
+      expect(review.healthReport, isNull);
+      expect(
+        review.recommendations.every((r) => !r.message.contains('score is 0')),
+        isTrue,
+      );
     });
 
     test('answerSpendingQuery responds accurately to natural language questions', () {

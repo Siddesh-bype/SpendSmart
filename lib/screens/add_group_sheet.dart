@@ -4,9 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../models/split_group.dart';
 import '../providers/group_provider.dart';
+import '../providers/group_expense_provider.dart';
 import '../utils/constants.dart';
+import '../utils/participant_display.dart';
 import '../utils/theme.dart';
 import '../utils/design.dart';
+import '../widgets/section_header.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_sheet.dart';
+import '../widgets/unsaved_changes.dart';
 
 const groupAvatarColors = AppColors.categoryColors;
 
@@ -87,6 +93,44 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
     });
   }
 
+  /// Returns the first reason this form cannot be saved, or null.
+  ///
+  /// Removing a participant who still appears in an expense would orphan that
+  /// money (the payer becomes unattributable and their share is dropped), so
+  /// it is refused until the expenses are deleted. Settled expenses count too:
+  /// settling is reversible, so a settled expense can become active again.
+  String? _validate(String name, List<Participant> validParticipants) {
+    if (name.isEmpty) return 'Please enter a group name';
+    if (validParticipants.length < 2) return 'Add at least 2 participants';
+    final participantNames = validParticipants
+        .map((participant) => participant.name.toLowerCase())
+        .toSet();
+    if (participantNames.length != validParticipants.length) {
+      return 'Participant names must be unique';
+    }
+
+    final existing = widget.existingGroup;
+    if (existing != null) {
+      final keptIds = validParticipants.map((p) => p.id).toSet();
+      final expenses = ref
+          .read(groupExpenseProvider)
+          .where((e) => e.groupId == existing.id);
+      for (final removed in existing.participants) {
+        if (keptIds.contains(removed.id)) continue;
+        final referenced = expenses.any(
+          (e) =>
+              e.paidBy == removed.id ||
+              e.shares.any((s) => s.participantId == removed.id),
+        );
+        if (referenced) {
+          final label = removed.name.trim().isEmpty ? 'Unknown' : removed.name;
+          return "Delete $label's expenses first";
+        }
+      }
+    }
+    return null;
+  }
+
   Future<void> _save() async {
     if (_saving) return;
     final name = _nameCtrl.text.trim();
@@ -101,28 +145,12 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
         )
         .toList();
 
-    if (name.isEmpty) {
-      setState(() => _errorMessage = 'Please enter a group name');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please enter a group name')),
-      );
-      return;
-    }
-    if (validParticipants.length < 2) {
-      setState(() => _errorMessage = 'Add at least 2 participants');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add at least 2 participants')),
-      );
-      return;
-    }
-    final participantNames = validParticipants
-        .map((participant) => participant.name.toLowerCase())
-        .toSet();
-    if (participantNames.length != validParticipants.length) {
-      setState(() => _errorMessage = 'Participant names must be unique');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Participant names must be unique')),
-      );
+    final error = _validate(name, validParticipants);
+    if (error != null) {
+      setState(() => _errorMessage = error);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
       return;
     }
     setState(() => _errorMessage = null);
@@ -168,167 +196,178 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
     }
   }
 
+  /// New groups start empty, so any name counts as input. Edits are compared
+  /// with [widget.existingGroup] or every pre-filled row would read as dirty.
+  bool _hasInput() {
+    final existing = widget.existingGroup;
+    if (existing == null) {
+      return _nameCtrl.text.trim().isNotEmpty ||
+          _participants.any(
+            (p) =>
+                p.nameCtrl.text.trim().isNotEmpty ||
+                p.colorIndex != p.initialColorIndex,
+          );
+    }
+    if (_nameCtrl.text.trim() != existing.name) return true;
+    if (_participants.length != existing.participants.length) return true;
+    for (final entry in _participants) {
+      final index = existing.participants.indexWhere((p) => p.id == entry.id);
+      if (index == -1) return true;
+      if (entry.nameCtrl.text.trim() != existing.participants[index].name ||
+          entry.colorIndex != entry.initialColorIndex) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = SchemeTheme.of(context);
     final isEditing = widget.existingGroup != null;
 
-    return Padding(
+    final sheet = Padding(
       padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
+        bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.muted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
+            // The sheet is non-dismissible (barrier/drag cannot bypass the
+            // unsaved-changes guard), so it needs its own close control.
+            // maybePop routes through the guard like the back button.
+            AppSheetHeader(
+              title: isEditing ? 'Edit Group' : 'New Group',
+              onClose: () => Navigator.of(context).maybePop(),
             ),
-            const SizedBox(height: 16),
-            Text(
-              isEditing ? 'Edit Group' : 'New Group',
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.xl,
+                AppSpacing.lg,
+                AppSpacing.xl,
+                AppSpacing.xl,
               ),
-            ),
-            const SizedBox(height: 20),
-            TextField(
-              controller: _nameCtrl,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(
-                labelText: 'Group Name',
-                hintText: 'e.g., Trip to Goa, Room Rent',
-                prefixIcon: const Icon(Icons.group_outlined),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Participants',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _nameCtrl,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                      labelText: 'Group Name',
+                      hintText: 'e.g., Trip to Goa, Room Rent',
+                      prefixIcon: const Icon(Icons.group_outlined),
+                    ),
                   ),
-                ),
-                TextButton.icon(
-                  onPressed: _addParticipant,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Add'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ...List.generate(_participants.length, (i) {
-              final p = _participants[i];
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  children: [
-                    Semantics(
-                      button: true,
-                      label: 'Change avatar color for ${p.nameCtrl.text}',
-                      child: GestureDetector(
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() {
-                            p.colorIndex =
-                                (p.colorIndex + 1) % groupAvatarColors.length;
-                          });
-                        },
-                        // Extra padding lifts the 32px avatar to a ~44px
-                        // touch target.
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: CircleAvatar(
-                            radius: 16,
-                            backgroundColor: groupAvatarColors[p.colorIndex],
-                            child: Text(
-                              p.nameCtrl.text.isEmpty
-                                  ? '?'
-                                  : p.nameCtrl.text[0].toUpperCase(),
-                              style: TextStyle(
-                                color: Scheme.onAvatar(
-                                  groupAvatarColors[p.colorIndex],
+                  const SizedBox(height: AppSpacing.xl),
+                  SectionHeader(
+                    title: 'Participants',
+                    action: AppButton(
+                      label: 'Add',
+                      icon: Icons.add,
+                      variant: AppButtonVariant.ghost,
+                      onPressed: _addParticipant,
+                    ),
+                  ),
+                  ...List.generate(_participants.length, (i) {
+                    final p = _participants[i];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                      child: Row(
+                        children: [
+                          Semantics(
+                            button: true,
+                            label: 'Change avatar color for ${p.nameCtrl.text}',
+                            child: GestureDetector(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  p.colorIndex =
+                                      (p.colorIndex + 1) %
+                                      groupAvatarColors.length;
+                                });
+                              },
+                              // Extra padding lifts the 32px avatar to a ~44px
+                              // touch target.
+                              child: Padding(
+                                padding: const EdgeInsets.all(6),
+                                child: CircleAvatar(
+                                  radius: 16,
+                                  backgroundColor:
+                                      groupAvatarColors[p.colorIndex],
+                                  child: Text(
+                                    participantInitial(p.nameCtrl.text),
+                                    style: TextStyle(
+                                      color: Scheme.onAvatar(
+                                        groupAvatarColors[p.colorIndex],
+                                      ),
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: AppType.label,
+                                    ),
+                                  ),
                                 ),
-                                fontWeight: FontWeight.bold,
-                                fontSize: AppType.label,
                               ),
                             ),
                           ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: p.nameCtrl,
-                        textCapitalization: TextCapitalization.words,
-                        onChanged: (_) => setState(() {}),
-                        decoration: InputDecoration(
-                          hintText: 'Name',
-                          isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: p.nameCtrl,
+                              textCapitalization: TextCapitalization.words,
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                hintText: 'Name',
+                                isDense: true,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 10,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                          if (_participants.length > 2)
+                            AppIconButton(
+                              icon: Icons.close,
+                              tooltip: 'Remove participant',
+                              color: scheme.muted,
+                              onPressed: () => _removeParticipant(i),
+                            ),
+                        ],
+                      ),
+                    );
+                  }),
+                  const SizedBox(height: AppSpacing.lg),
+                  if (_errorMessage != null) ...[
+                    Text(
+                      _errorMessage!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.error,
                       ),
                     ),
-                    if (_participants.length > 2)
-                      IconButton(
-                        tooltip: 'Remove participant',
-                        onPressed: () => _removeParticipant(i),
-                        icon: Icon(Icons.close, size: 18, color: scheme.muted),
-                      ),
+                    const SizedBox(height: AppSpacing.sm),
                   ],
-                ),
-              );
-            }),
-            const SizedBox(height: 16),
-            if (_errorMessage != null) ...[
-              Text(
-                _errorMessage!,
-                style: TextStyle(color: scheme.error, fontSize: AppType.label),
-              ),
-              const SizedBox(height: 8),
-            ],
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _saving ? null : _save,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: scheme.ctaFill,
-                  foregroundColor: scheme.ctaText,
-                  shape: RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
-                ),
-                child: Text(
-                  _saving
-                      ? 'Saving…'
-                      : (isEditing ? 'Save Changes' : 'Create Group'),
-                  style: const TextStyle(
-                    fontSize: AppType.headline,
-                    fontWeight: FontWeight.bold,
+                  AppButton(
+                    label: _saving
+                        ? 'Saving…'
+                        : (isEditing ? 'Save Changes' : 'Create Group'),
+                    expand: true,
+                    onPressed: _saving ? null : _save,
                   ),
-                ),
+                ],
               ),
             ),
           ],
         ),
       ),
+    );
+    return UnsavedChangesGuard(
+      hasChanges: _hasInput,
+      isBusy: () => _saving,
+      child: sheet,
     );
   }
 }
@@ -336,11 +375,12 @@ class _AddGroupSheetState extends ConsumerState<AddGroupSheet> {
 class _ParticipantEntry {
   final String id;
   final TextEditingController nameCtrl;
+  final int initialColorIndex;
   int colorIndex;
 
   _ParticipantEntry({
     required this.id,
     required this.nameCtrl,
     required this.colorIndex,
-  });
+  }) : initialColorIndex = colorIndex;
 }

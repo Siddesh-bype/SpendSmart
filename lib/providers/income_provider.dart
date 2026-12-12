@@ -18,6 +18,15 @@ class IncomeNotifier extends Notifier<List<Income>> {
     state = _box.values.toList()..sort((a, b) => b.date.compareTo(a.date));
   }
 
+  /// Replaces the stored entry with the same id. Unlike [addIncome] this
+  /// never creates a row, so an edit cannot resurrect a deleted entry or
+  /// silently fork into a duplicate under a mistyped id.
+  Future<void> updateIncome(Income income) async {
+    if (!_box.containsKey(income.id)) return;
+    await _box.put(income.id, income);
+    state = _box.values.toList()..sort((a, b) => b.date.compareTo(a.date));
+  }
+
   Future<void> deleteIncome(String id) async {
     await _box.delete(id);
     state = _box.values.toList()..sort((a, b) => b.date.compareTo(a.date));

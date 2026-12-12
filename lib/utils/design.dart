@@ -11,15 +11,60 @@ class AppSpacing {
   static const double xs = 4, sm = 8, md = 12, lg = 16, xl = 24, xxl = 32;
 }
 
+/// Enforces the 48dp minimum touch target around compact controls (the Android
+/// platform minimum; meets Apple's 44dp too).
+class AppTapTarget extends StatelessWidget {
+  static const double min = 48;
+
+  final Widget child;
+  final AlignmentGeometry alignment;
+
+  const AppTapTarget({
+    super.key,
+    required this.child,
+    this.alignment = Alignment.center,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: min, minHeight: min),
+      child: Align(
+        alignment: alignment,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: child,
+      ),
+    );
+  }
+}
+
 class AppRadius {
   static const double sm = 8; // chips, progress bars
-  static const double md = 14; // cards, tiles, inputs, buttons
+  static const double md = 14; // legacy cards/tiles
   static const double lg = 24; // hero, sheets
-  static const double glass = 28; // glass cards, nav pill
+
+  // Minimal-editorial component radii (shadcn-style: tighter than the old
+  // rounded cards, so surfaces read as sheets of paper rather than bubbles).
+  static const double card = 16;
+  static const double sheet = 20;
+  static const double field = 12;
+  static const double button = 12;
 
   static BorderRadius get smAll => BorderRadius.circular(sm);
   static BorderRadius get mdAll => BorderRadius.circular(md);
   static BorderRadius get lgAll => BorderRadius.circular(lg);
+  static BorderRadius get cardAll => BorderRadius.circular(card);
+  static BorderRadius get fieldAll => BorderRadius.circular(field);
+  static BorderRadius get buttonAll => BorderRadius.circular(button);
+  static BorderRadius get sheetTop =>
+      const BorderRadius.vertical(top: Radius.circular(sheet));
+}
+
+/// Hairline strokes used by flat surfaces. One place to tune the editorial
+/// rule weight instead of scattering `width: 0.8` through screens.
+class AppStroke {
+  static const double hairline = 1;
 }
 
 class AppDuration {
@@ -36,10 +81,6 @@ class AppMotion {
 
   static Curve curve(BuildContext context, Curve normal) =>
       reduced(context) ? Curves.linear : normal;
-}
-
-class AppElevation {
-  static const double glassBlur = 20.0;
 }
 
 class AppType {

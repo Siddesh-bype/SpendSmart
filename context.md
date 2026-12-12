@@ -109,12 +109,7 @@ so leaving mid-restore still refreshes state), **Manage Categories** (add / rena
 archive), **Report Center** (preset + custom ranges, category filter, sort, CSV share).
 
 ## 7. Tests & tooling (157/157)
-`test/` 18 files: period math, classifier, anomaly (+divisor/exclusion), pulse projection
-(+split/cold-start), engine (+fixed detection), CSV (+precedence), wipe, provider behavior
-(+identity, +legacy notification index, +built-in budget alerts on `ExpenseCategoryKey`
-spending, +pre-2.2.0 alert dedupe), visibility (compact-phone both themes, no-SMS copy),
-and new in v2.2.0: backup (schema rejection, round-trip, real notification shape),
-custom-category provider, category resolver, lending provider, report service.
+`test/` 43 files (excluding `_diag*` scratch files): `add_expense_split_slip_test.dart`, `add_group_expense_sheet_test.dart`, `add_group_sheet_test.dart`, `analytics_daily_category_test.dart`, `analytics_month_switcher_test.dart`, `analytics_period_day_label_test.dart`, `backup_service_test.dart`, `budget_provider_test.dart`, `category_classifier_test.dart`, `csv_import_service_test.dart`, `custom_category_provider_test.dart`, `day_detail_sheet_test.dart`, `double_tap_guard_test.dart`, `edit_expense_sheet_test.dart`, `expense_category_resolver_test.dart`, `expense_tile_test.dart`, `export_service_test.dart`, `financial_calculation_engine_test.dart`, `financial_period_test.dart`, `income_edit_test.dart`, `lending_provider_test.dart`, `lending_screen_test.dart`, `main_scaffold_back_test.dart`, `merchant_anomaly_service_test.dart`, `pdf_import_screen_test.dart`, `pdf_import_service_test.dart`, `pending_screen_test.dart`, `provider_behavior_test.dart`, `recurring_expense_provider_test.dart`, `recurring_expense_test.dart`, `report_service_test.dart`, `report_uncategorized_helper_test.dart`, `screen_seeded_visibility_test.dart`, `screen_visibility_test.dart`, `settings_budget_test.dart`, `settle_up_sheet_test.dart`, `spending_comparison_test.dart`, `spending_pulse_projection_test.dart`, `splash_screen_test.dart`, `storage_service_wipe_test.dart`, `transactions_screen_test.dart`, `unsaved_changes_test.dart`, `validation_test.dart`.
 `analysis_options.yaml` = flutter_lints only. Flutter at `C:\flutter\bin\flutter.bat` (NOT on PATH).
 Build/test from a copy in `%LOCALAPPDATA%\Temp\opencode\spendsmart` (OneDrive locks/stalls;
 robocopy with `/R:1 /W:1` — default retries hang on `.plugin_symlinks`).
@@ -133,3 +128,8 @@ arm64-v8a 20.3 MB, armeabi-v7a 18.1 MB, x86_64 21.8 MB → `Downloads\SpendSmart
 - `CustomCategoryNotifier.delete()` only checks expenses, not budgets / merged refs (no UI
   caller yet — fix before wiring it up).
 - `context.md` at repo root = agent doc; keep or gitignore at next commit.
+
+## Decisions (2026-12-09)
+- Per-category anomaly baselines accepted as merchant-only for now (mid-month blind spot accepted).
+- Deep audit of backup/PDF/classifier service internals beyond screen calls accepted as risk/out of scope.
+- MEMORY.md untracked (local-only notes), /.opencode/ gitignored.

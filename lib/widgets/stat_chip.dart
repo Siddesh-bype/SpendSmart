@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../utils/design.dart';
 import '../utils/theme.dart';
+import 'shrink_text.dart';
 
 /// A small labelled statistic used on the home and analytics screens.
 ///
@@ -39,21 +40,14 @@ class StatChip extends StatelessWidget {
         vertical: AppSpacing.md,
       ),
       decoration: BoxDecoration(
-        color: isAccent ? accent.withValues(alpha: 0.08) : scheme.tint,
+        color: scheme.surface,
         borderRadius: AppRadius.mdAll,
-        border: isAccent ? Border.all(color: accent.withValues(alpha: 0.2)) : null,
+        border: Border.all(color: scheme.border, width: AppStroke.hairline),
       ),
       child: Row(
         children: [
           if (icon != null) ...[
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.xs),
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: accent, size: AppType.headline),
-            ),
+            Icon(icon, color: accent, size: AppType.headline),
             const SizedBox(width: AppSpacing.sm),
           ],
           Expanded(
@@ -67,10 +61,10 @@ class StatChip extends StatelessWidget {
                       : TextStyle(color: scheme.muted, fontSize: AppType.caption),
                 ),
                 const SizedBox(height: 2),
-                Text(
+                // Same one-line, scale-down path as MoneyText: a long amount
+                // shrinks inside the chip instead of running past its edge.
+                ShrinkText(
                   value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: isAccent ? accent : scheme.ink,
                     fontSize: AppType.body,

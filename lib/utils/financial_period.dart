@@ -1,3 +1,12 @@
+/// Calendar day-of-month at [offset] days into [period].
+///
+/// Charts plot one point per day of the cycle by offset, but a label must show
+/// the calendar day the user recognises. With a custom starting day the offset
+/// is not the day-of-month and `offset + 1` is wrong, so both the axis and the
+/// tooltip read it from the real date here.
+int periodDayNumber(FinancialPeriod period, int offset) =>
+    period.start.add(Duration(days: offset)).day;
+
 /// One budgeting cycle: `[start, endExclusive)`.
 ///
 /// Users can set a `startingDayOfMonth` so the cycle follows their payday

@@ -10,6 +10,10 @@ import '../providers/app_settings_provider.dart';
 import '../utils/constants.dart';
 import '../utils/theme.dart';
 import '../utils/design.dart';
+import '../utils/participant_display.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/section_header.dart';
+import '../widgets/ui/app_card.dart';
 import 'add_group_sheet.dart';
 import 'add_group_expense_sheet.dart';
 import 'settle_up_sheet.dart';
@@ -26,6 +30,10 @@ class GroupDetailScreen extends ConsumerStatefulWidget {
 class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   bool _saving = false;
 
+  /// Avatar initial for a possibly-empty name. Restored data can carry a blank
+  /// participant name, and `''[0]` throws a RangeError during build.
+  String _initialFor(String? name) => participantInitial(name);
+
   Future<bool> _write(
     Future<void> Function() action,
     String success,
@@ -33,6 +41,14 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   ) async {
     if (_saving) return false;
     setState(() => _saving = true);
+    return _runWrite(action, success, failure);
+  }
+
+  Future<bool> _runWrite(
+    Future<void> Function() action,
+    String success,
+    String failure,
+  ) async {
     try {
       await action();
       if (mounted) {
@@ -90,10 +106,10 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                     showModalBottomSheet(
                       context: context,
                       isScrollControlled: true,
-                      shape: const RoundedRectangleBorder(
-                        borderRadius: BorderRadius.vertical(
-                          top: Radius.circular(20),
-                        ),
+                      isDismissible: false,
+                      enableDrag: false,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadius.sheetTop,
                       ),
                       builder: (_) => AddGroupSheet(existingGroup: view),
                     );
@@ -113,7 +129,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
         children: [
           // Member balances carousel — tap a member to mark them as "you".
           SizedBox(
-            height: 116,
+            // A fixed height clips the chip text once the system scale grows;
+            // scaling the strip keeps the carousel and its layout intact.
+            height: MediaQuery.textScalerOf(context).scale(116),
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -134,9 +152,9 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                     margin: const EdgeInsets.symmetric(horizontal: 4),
                     child: Material(
                       color: color.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: AppRadius.cardAll,
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: AppRadius.cardAll,
                         onTap: isMe || _saving
                             ? null
                             : () {
@@ -152,7 +170,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                         child: Container(
                           padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: AppRadius.cardAll,
                             border: Border.all(
                               color: isMe
                                   ? scheme.primary
@@ -169,7 +187,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                                 radius: 18,
                                 backgroundColor: color,
                                 child: Text(
-                                  p.name.isEmpty ? '?' : p.name[0].toUpperCase(),
+                                  _initialFor(p.name),
                                   style: TextStyle(
                                     color: Scheme.onAvatar(color),
                                     fontWeight: FontWeight.bold,
@@ -178,46 +196,63 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                                 ),
                               ),
                               const SizedBox(height: 6),
-                              Text(
-                                p.name,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: AppType.caption,
+                              // Text lines scale with the system setting while
+                              // the chip height is fixed; flexible children
+                              // split what is left instead of overflowing.
+                              Flexible(
+                                child: Text(
+                                  participantDisplayName(p.name),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: AppType.caption,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                               ),
                               if (isMe)
-                                Container(
-                                  margin: const EdgeInsets.only(top: 2),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: scheme.primary,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                  child: Text(
-                                    'ME',
-                                    style: TextStyle(
-                                      fontSize: AppType.micro,
-                                      fontWeight: FontWeight.bold,
-                                      color: scheme.surface,
+                                Flexible(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Container(
+                                      margin: const EdgeInsets.only(top: 2),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: scheme.primary,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        'ME',
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontSize: AppType.micro,
+                                          fontWeight: FontWeight.bold,
+                                          color: scheme.surface,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
                               const SizedBox(height: 2),
-                              Text(
-                                net >= 0
-                                    ? '+$currency${NumberFormat('#,##0.##').format(net)}'
-                                    : '-$currency${NumberFormat('#,##0.##').format(net.abs())}',
-                                style: TextStyle(
-                                  fontSize: AppType.caption,
-                                  fontWeight: FontWeight.bold,
-                                  color: net >= 0
-                                      ? scheme.success
-                                      : scheme.error,
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    net >= 0
+                                        ? '+$currency${NumberFormat('#,##0.##').format(net)}'
+                                        : '-$currency${NumberFormat('#,##0.##').format(net.abs())}',
+                                    maxLines: 1,
+                                    style: TextStyle(
+                                      fontSize: AppType.caption,
+                                      fontWeight: FontWeight.bold,
+                                      color: net >= 0
+                                          ? scheme.success
+                                          : scheme.error,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -230,28 +265,35 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
               },
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.sm,
+            ),
+            child: Text(
+              'Tap a member to mark them as you',
+              style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
+            ),
+          ),
 
           // Settle up hint / who owes whom
           if (balances.values.any((v) => v.abs() > 0.01))
-            Container(
+            SizedBox(
               width: double.infinity,
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: scheme.primary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: scheme.primary.withValues(alpha: 0.2),
+              child: AppCard(
+                margin: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Text(
+                  _getSettlementHint(view, balances, currency),
+                  style: TextStyle(
+                    fontSize: AppType.label,
+                    color: scheme.primary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-              child: Text(
-                _getSettlementHint(view, balances, currency),
-                style: TextStyle(
-                  fontSize: AppType.label,
-                  color: scheme.primary,
-                  fontWeight: FontWeight.w500,
-                ),
-                textAlign: TextAlign.center,
               ),
             ),
 
@@ -259,60 +301,26 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
 
           // Section header
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Expenses (${expenses.length})',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: AppType.headline,
-                  ),
-                ),
-                if (unsettledExpenses.isNotEmpty)
-                  TextButton(
-                    onPressed: _saving
-                        ? null
-                        : () => _settleAll(unsettledExpenses),
-                    child: const Text('Settle All'),
-                  ),
-              ],
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+            child: SectionHeader(
+              title: 'Expenses (${expenses.length})',
+              action: unsettledExpenses.isNotEmpty
+                  ? TextButton(
+                      onPressed: _saving
+                          ? null
+                          : () => _settleAll(unsettledExpenses),
+                      child: const Text('Settle All'),
+                    )
+                  : null,
             ),
           ),
 
-          const SizedBox(height: 8),
-
           if (expenses.isEmpty)
-            Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.receipt_long_outlined,
-                      size: 64,
-                      color: scheme.muted,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'No expenses yet',
-                      style: TextStyle(
-                        fontSize: AppType.headline,
-                        fontWeight: FontWeight.bold,
-                        color: scheme.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Add an expense to start tracking',
-                      style: TextStyle(
-                        color: scheme.muted,
-                        fontSize: AppType.label,
-                      ),
-                    ),
-                  ],
-                ),
+            const Expanded(
+              child: EmptyState(
+                icon: Icons.receipt_long_outlined,
+                title: 'No expenses yet',
+                subtitle: 'Add an expense to start tracking',
               ),
             )
           else
@@ -322,18 +330,32 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                 itemCount: expenses.length,
                 itemBuilder: (context, i) {
                   final expense = expenses[i];
-                  // A restored/corrupt group can have no participants at all;
-                  // firstWhere's orElse would crash on an empty list.
-                  final paidBy = view.participants.isEmpty
-                      ? null
-                      : view.participants.firstWhere(
-                          (p) => p.id == expense.paidBy,
-                          orElse: () => view.participants.first,
-                        );
-                  final paidByName = paidBy?.name ?? '?';
+                  // Resolve the payer explicitly. A member removed from the
+                  // group keeps their expenses until those are deleted, and
+                  // firstWhere's orElse would attribute those expenses to
+                  // someone who never paid them.
+                  Participant? paidBy;
+                  for (final p in view.participants) {
+                    if (p.id == expense.paidBy) {
+                      paidBy = p;
+                      break;
+                    }
+                  }
+                  final paidByName = paidBy?.name ?? '';
+                  final paidByLabel = paidByName.trim().isEmpty
+                      ? 'Unknown payer'
+                      : paidByName;
                   final paidByColor = paidBy == null
                       ? scheme.primary
                       : Color(paidBy.avatarColorValue);
+                  final paidByTint = Color.alphaBlend(
+                    paidByColor.withValues(alpha: 0.2),
+                    scheme.surface,
+                  );
+                  final paidByFg = scheme.readableOnSurface(
+                    paidByColor,
+                    on: paidByTint,
+                  );
 
                   return Dismissible(
                     key: Key(expense.id),
@@ -343,7 +365,7 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                       padding: const EdgeInsets.only(right: 20),
                       decoration: BoxDecoration(
                         color: scheme.error,
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: AppRadius.cardAll,
                       ),
                       child: Icon(
                         Icons.delete_outline,
@@ -386,135 +408,132 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                       // The provider removes the row only after the write succeeds.
                       return false;
                     },
-                    child: Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      color: scheme.surface,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: AppRadius.mdAll,
-                        side: BorderSide(color: scheme.border),
-                      ),
-                      child: InkWell(
-                        onTap: _saving || expense.isSettled
-                            ? null
-                            : () {
-                                HapticFeedback.selectionClick();
-                                showModalBottomSheet(
-                                  context: context,
-                                  isScrollControlled: true,
-                                  shape: const RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.vertical(
-                                      top: Radius.circular(20),
-                                    ),
-                                  ),
-                                  builder: (_) => SettleUpSheet(
-                                    expense: expense,
-                                    group: view,
-                                  ),
-                                );
-                              },
-                        borderRadius: AppRadius.mdAll,
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 20,
-                                backgroundColor: paidByColor.withValues(
-                                  alpha: 0.2,
+                    child: AppCard(
+                      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                      padding: const EdgeInsets.all(AppSpacing.lg),
+                      onTap: _saving
+                          ? null
+                          : () {
+                              HapticFeedback.selectionClick();
+                              showModalBottomSheet(
+                                context: context,
+                                isScrollControlled: true,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: AppRadius.sheetTop,
                                 ),
-                                child: Text(
-                                  paidByName[0].toUpperCase(),
-                                  style: TextStyle(
-                                    color: paidByColor,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                                builder: (_) => SettleUpSheet(
+                                  expense: expense,
+                                  group: view,
                                 ),
+                              );
+                            },
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 20,
+                            backgroundColor: paidByColor.withValues(alpha: 0.2),
+                            child: Text(
+                              _initialFor(paidByName),
+                              style: TextStyle(
+                                color: paidByFg,
+                                fontWeight: FontWeight.bold,
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            expense.description,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              decoration: expense.isSettled
-                                                  ? TextDecoration.lineThrough
-                                                  : null,
-                                              color: expense.isSettled
-                                                  ? scheme.muted
-                                                  : null,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
+                                    Expanded(
+                                      child: Text(
+                                        expense.description,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          decoration: expense.isSettled
+                                              ? TextDecoration.lineThrough
+                                              : null,
+                                          color: expense.isSettled
+                                              ? scheme.muted
+                                              : null,
                                         ),
-                                        if (expense.isSettled)
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 8,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: scheme.success.withValues(
-                                                alpha: 0.15,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
-                                            child: Text(
-                                              'Settled',
-                                              style: TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.bold,
-                                                color: scheme.success,
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '$paidByName paid · ${DateFormat('d MMM y').format(expense.date)}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: scheme.muted,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
+                                    if (expense.isSettled)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius: AppRadius.smAll,
+                                          border: Border.all(
+                                            color: scheme.border,
+                                            width: AppStroke.hairline,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'Settled',
+                                          style: TextStyle(
+                                            fontSize: AppType.micro,
+                                            fontWeight: FontWeight.bold,
+                                            color: scheme.success,
+                                          ),
+                                        ),
+                                      ),
                                   ],
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-                              Column(
+                                const SizedBox(height: 4),
+                                Text(
+                                  '$paidByLabel paid · ${DateFormat('d MMM y').format(expense.date)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: AppType.caption,
+                                    color: scheme.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
                                   Text(
                                     '$currency${NumberFormat('#,##0.##').format(expense.totalAmount)}',
+                                    maxLines: 1,
                                     style: TextStyle(
                                       fontWeight: FontWeight.bold,
-                                      fontSize: 16,
+                                      fontSize: AppType.headline,
                                       color: expense.isSettled
                                           ? scheme.muted
                                           : scheme.primary,
+                                      fontFeatures: AppType.tabular,
                                     ),
                                   ),
                                   if (!expense.isSettled)
                                     Text(
                                       'Tap to settle',
+                                      maxLines: 1,
                                       style: TextStyle(
-                                        fontSize: 10,
+                                        fontSize: AppType.micro,
                                         color: scheme.muted,
                                       ),
                                     ),
                                 ],
                               ),
-                            ],
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   );
@@ -531,10 +550,10 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
                 showModalBottomSheet(
                   context: context,
                   isScrollControlled: true,
-                  shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.vertical(
-                      top: Radius.circular(20),
-                    ),
+                  isDismissible: false,
+                  enableDrag: false,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: AppRadius.sheetTop,
                   ),
                   builder: (_) => AddGroupExpenseSheet(group: view),
                 );
@@ -581,19 +600,23 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
     Map<String, double> balances,
     String currency,
   ) {
-    final namedBalances = <String, double>{};
-    for (final p in view.participants) {
-      namedBalances[p.name] = balances[p.id] ?? 0.0;
-    }
+    final byId = {for (final p in view.participants) p.id: p};
+    final idBalances = <String, double>{
+      for (final p in view.participants) p.id: balances[p.id] ?? 0.0,
+    };
 
     final transfers = FinancialCalculationEngine.optimizeGroupSettlements(
-      namedBalances,
+      idBalances,
     );
-    if (transfers.isEmpty) return 'All settled up! ✨';
+    if (transfers.isEmpty) return 'All settled up!';
 
+    String nameFor(String id) => participantDisplayName(byId[id]?.name);
     final money = NumberFormat('#,##0.##');
     final hints = transfers
-        .map((t) => '${t.from} pays ${t.to} $currency${money.format(t.amount)}')
+        .map(
+          (t) =>
+              '${nameFor(t.from)} pays ${nameFor(t.to)} $currency${money.format(t.amount)}',
+        )
         .toList();
     return hints.join('  •  ');
   }
@@ -631,26 +654,37 @@ class _GroupDetailScreenState extends ConsumerState<GroupDetailScreen> {
   }
 
   Future<void> _settleAll(List<GroupExpense> expenses) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Settle All Expenses?'),
-        content: Text('Mark all ${expenses.length} expenses as settled?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Settle All'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    if (_saving) return;
+    setState(() => _saving = true);
+    bool? confirmed;
+    try {
+      confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Settle All Expenses?'),
+          content: Text('Mark all ${expenses.length} expenses as settled?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Settle All'),
+            ),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (mounted) setState(() => _saving = false);
+      return;
+    }
+    if (confirmed != true || !mounted) {
+      if (mounted) setState(() => _saving = false);
+      return;
+    }
     final notifier = ref.read(groupExpenseProvider.notifier);
-    await _write(
+    await _runWrite(
       () async {
         for (final expense in expenses) {
           await notifier.settleExpense(expense.id);

@@ -9,9 +9,19 @@ import '../providers/app_settings_provider.dart';
 import '../providers/lending_provider.dart';
 import '../services/lending_pdf_service.dart';
 import '../utils/design.dart';
+import '../utils/date_extension.dart';
+import '../utils/participant_display.dart';
 import '../utils/theme.dart';
 import '../utils/validation.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/money_text.dart';
+import '../widgets/ui/app_button.dart';
+import '../widgets/ui/app_card.dart';
+import '../widgets/ui/app_list_row.dart';
+import '../widgets/ui/app_pill.dart';
+import '../widgets/ui/app_sheet.dart';
+import '../widgets/ui/app_stat.dart';
+import '../widgets/unsaved_changes.dart';
 
 enum _LendingFilter { active, settled, all }
 
@@ -25,6 +35,7 @@ class LendingScreen extends ConsumerStatefulWidget {
 class _LendingScreenState extends ConsumerState<LendingScreen> {
   final _searchController = TextEditingController();
   final _settlingIds = <String>{};
+  bool _settlingAll = false;
   bool _exporting = false;
   _LendingFilter _filter = _LendingFilter.active;
 
@@ -47,6 +58,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
       final path = await LendingPdfService.exportToPDF(
         lendings,
         currency: currency,
+        filterDescription: _exportFilterDescription,
       );
       if (!mounted) return;
       setState(() => _exporting = false);
@@ -65,9 +77,9 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
       if (!mounted) return;
       setState(() => _exporting = false);
       ScaffoldMessenger.of(context).clearSnackBars();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to generate PDF')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Failed to generate PDF')));
     }
   }
 
@@ -76,9 +88,13 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     final lendings = ref.watch(lendingProvider);
     final currency = ref.watch(appSettingsProvider).currency;
     final visible = lendings.where(_matchesCurrentView).toList();
-    final active = lendings.where((entry) => !entry.isSettled).toList();
+    // Outstanding money follows the search text but never the status filter:
+    // selecting "Settled" must not read as if nothing is owed.
+    final outstanding = lendings
+        .where((entry) => !entry.isSettled && _matchesSearch(entry))
+        .toList();
     final byFriend = _groupByFriend(visible);
-    final activeByFriend = _groupByFriend(active);
+    final outstandingByFriend = _groupByFriend(outstanding);
     final scheme = SchemeTheme.of(context);
 
     return Scaffold(
@@ -98,9 +114,11 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
             IconButton(
               icon: const Icon(Icons.picture_as_pdf_rounded),
               tooltip: 'Export PDF',
-              onPressed: lendings.isEmpty
+              // The PDF gets exactly what the screen shows; an empty view has
+              // nothing honest to export.
+              onPressed: visible.isEmpty
                   ? null
-                  : () => _exportPDF(lendings, currency),
+                  : () => _exportPDF(visible, currency),
             ),
           IconButton(
             icon: const Icon(Icons.add_rounded),
@@ -147,32 +165,32 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
             ),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: SegmentedButton<_LendingFilter>(
-                segments: const [
-                  ButtonSegment(
-                    value: _LendingFilter.active,
-                    label: Text('Active'),
+              child: Row(
+                children: [
+                  AppPill(
+                    label: 'Active',
+                    selected: _filter == _LendingFilter.active,
+                    onTap: () =>
+                        setState(() => _filter = _LendingFilter.active),
                   ),
-                  ButtonSegment(
-                    value: _LendingFilter.settled,
-                    label: Text('Settled'),
+                  const SizedBox(width: AppSpacing.sm),
+                  AppPill(
+                    label: 'Settled',
+                    selected: _filter == _LendingFilter.settled,
+                    onTap: () =>
+                        setState(() => _filter = _LendingFilter.settled),
                   ),
-                  ButtonSegment(
-                    value: _LendingFilter.all,
-                    label: Text('All'),
+                  const SizedBox(width: AppSpacing.sm),
+                  AppPill(
+                    label: 'All',
+                    selected: _filter == _LendingFilter.all,
+                    onTap: () => setState(() => _filter = _LendingFilter.all),
                   ),
                 ],
-                selected: {_filter},
-                onSelectionChanged: (selection) =>
-                    setState(() => _filter = selection.first),
               ),
             ),
           ),
-          _summary(
-            activeByFriend,
-            currency,
-            scheme,
-          ),
+          if (visible.isEmpty) _summary(outstandingByFriend, currency, scheme),
           Expanded(
             child: visible.isEmpty
                 ? _emptyState(
@@ -181,27 +199,30 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
                     scheme: scheme,
                   )
                 : ListView(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      0,
-                      AppSpacing.lg,
-                      AppSpacing.xxl,
-                    ),
-                    children: byFriend.entries
-                        .map(
-                          (entry) => _friendCard(
-                            entry.key,
-                            entry.value,
-                            currency,
-                            scheme,
-                          ),
-                        )
-                        .toList(),
+                    padding: const EdgeInsets.fromLTRB(0, 0, 0, AppSpacing.xxl),
+                    children: [
+                      _summary(outstandingByFriend, currency, scheme),
+                      ...byFriend.entries.map(
+                        (entry) => _friendCard(
+                          entry.key,
+                          entry.value,
+                          currency,
+                          scheme,
+                        ),
+                      ),
+                    ],
                   ),
           ),
         ],
       ),
     );
+  }
+
+  bool _matchesSearch(Lending lending) {
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isEmpty) return true;
+    return lending.friendName.toLowerCase().contains(query) ||
+        lending.note.toLowerCase().contains(query);
   }
 
   bool _matchesCurrentView(Lending lending) {
@@ -210,11 +231,24 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
       _LendingFilter.settled => lending.isSettled,
       _LendingFilter.all => true,
     };
-    if (!statusMatches) return false;
-    final query = _searchController.text.trim().toLowerCase();
-    if (query.isEmpty) return true;
-    return lending.friendName.toLowerCase().contains(query) ||
-        lending.note.toLowerCase().contains(query);
+    return statusMatches && _matchesSearch(lending);
+  }
+
+  /// Describes the set [visible] actually holds at export time. Inactive parts
+  /// are omitted so the PDF header never claims a filter that is not applied.
+  String get _exportFilterDescription {
+    final parts = <String>[];
+    switch (_filter) {
+      case _LendingFilter.active:
+        parts.add('Active');
+      case _LendingFilter.settled:
+        parts.add('Settled');
+      case _LendingFilter.all:
+        break;
+    }
+    final query = _searchController.text.trim();
+    if (query.isNotEmpty) parts.add('Search: "$query"');
+    return parts.isEmpty ? 'All entries' : parts.join(' · ');
   }
 
   Map<String, List<Lending>> _groupByFriend(Iterable<Lending> entries) {
@@ -226,16 +260,17 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
   }
 
   Widget _summary(
-    Map<String, List<Lending>> activeByFriend,
+    Map<String, List<Lending>> outstandingByFriend,
     String currency,
     SchemeTheme scheme,
   ) {
     var owedToYou = 0.0;
     var youOwe = 0.0;
-    for (final entries in activeByFriend.values) {
+    for (final entries in outstandingByFriend.values) {
       final net = entries.fold<double>(
         0,
-        (total, entry) => total + (entry.isIGave ? entry.amount : -entry.amount),
+        (total, entry) =>
+            total + (entry.isIGave ? entry.amount : -entry.amount),
       );
       if (net >= 0) {
         owedToYou += net;
@@ -243,68 +278,35 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
         youOwe += net.abs();
       }
     }
-    return Container(
+    return AppCard(
       margin: const EdgeInsets.all(AppSpacing.lg),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.lg,
-      ),
-      decoration: BoxDecoration(
-        color: scheme.surface,
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(color: scheme.border),
-      ),
-      child: Row(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: _summaryCol(
-              'Owed to you',
-              owedToYou,
-              scheme.success,
-              currency,
-              scheme,
-            ),
+          // Names the scope: the status filter below does not narrow these
+          // figures, only the search box does.
+          Text(
+            'Outstanding balances · follows search, not the status filter',
+            style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
           ),
-          Container(width: 1, height: 40, color: scheme.border),
-          Expanded(
-            child: _summaryCol(
-              'You owe',
-              youOwe,
-              scheme.error,
-              currency,
-              scheme,
-            ),
+          const SizedBox(height: AppSpacing.md),
+          AppStatStrip(
+            stats: [
+              AppStat(
+                label: 'Owed to you',
+                value: '$currency${NumberFormat('#,##0').format(owedToYou)}',
+                color: scheme.success,
+              ),
+              AppStat(
+                label: 'You owe',
+                value: '$currency${NumberFormat('#,##0').format(youOwe)}',
+                color: scheme.error,
+              ),
+            ],
           ),
         ],
       ),
-    );
-  }
-
-  Widget _summaryCol(
-    String label,
-    double amount,
-    Color valueColor,
-    String currency,
-    SchemeTheme scheme,
-  ) {
-    return Column(
-      children: [
-        Text(
-          label,
-          textAlign: TextAlign.center,
-          style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          '$currency${NumberFormat('#,##0').format(amount)}',
-          style: TextStyle(
-            color: valueColor,
-            fontSize: AppType.title,
-            fontWeight: FontWeight.bold,
-            fontFeatures: AppType.tabular,
-          ),
-        ),
-      ],
     );
   }
 
@@ -323,16 +325,22 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     final balanceLabel = activeEntries.isEmpty
         ? 'Settled'
         : isOwed
-            ? 'Owed to you ${formatMoney(net, currency: currency)}'
-            : 'You owe ${formatMoney(net.abs(), currency: currency)}';
+        ? 'Owed to you ${formatMoney(net, currency: currency)}'
+        : 'You owe ${formatMoney(net.abs(), currency: currency)}';
     final balanceColor = activeEntries.isEmpty
         ? scheme.muted
         : isOwed
-            ? scheme.success
-            : scheme.error;
+        ? scheme.success
+        : scheme.error;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+    return AppCard(
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        0,
+        AppSpacing.lg,
+        AppSpacing.md,
+      ),
+      padding: EdgeInsets.zero,
       child: ExpansionTile(
         initiallyExpanded: true,
         tilePadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
@@ -341,7 +349,7 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
           radius: 20,
           backgroundColor: balanceColor.withValues(alpha: 0.15),
           child: Text(
-            friendName.isEmpty ? '?' : friendName[0].toUpperCase(),
+            participantInitial(friendName),
             style: TextStyle(fontWeight: FontWeight.bold, color: balanceColor),
           ),
         ),
@@ -349,13 +357,18 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
           friendName,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: scheme.ink,
+          ),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               balanceLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: balanceColor,
                 fontWeight: FontWeight.w600,
@@ -366,12 +379,33 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton(
-                  onPressed: () => _settleFriend(friendName, activeEntries),
+                  onPressed: _settlingAll
+                      ? null
+                      : () => _settleFriend(friendName, activeEntries),
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 40),
+                    minimumSize: const Size(0, 44),
                     padding: EdgeInsets.zero,
                   ),
-                  child: const Text('Settle all'),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_settlingAll) ...[
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                      ],
+                      const Flexible(
+                        child: Text(
+                          'Settle all',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
@@ -387,8 +421,8 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     final entryColor = lending.isIGave ? scheme.success : scheme.error;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-      leading: Icon(
-        lending.isIGave
+      leading: AppIconTile(
+        icon: lending.isIGave
             ? Icons.arrow_upward_rounded
             : Icons.arrow_downward_rounded,
         color: entryColor,
@@ -397,6 +431,8 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
         lending.isIGave
             ? 'You gave ${formatMoney(lending.amount, currency: currency)}'
             : 'You owe ${formatMoney(lending.amount, currency: currency)}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: entryColor,
           fontWeight: FontWeight.w600,
@@ -432,18 +468,24 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
               child: Text(
                 'Settled',
-                style: TextStyle(color: scheme.muted, fontSize: AppType.caption),
+                style: TextStyle(
+                  color: scheme.muted,
+                  fontSize: AppType.caption,
+                ),
               ),
             ),
           PopupMenuButton<String>(
             tooltip: 'Entry actions',
             onSelected: (action) {
               if (action == 'edit') _showLendingSheet(context, lending);
-              if (action == 'delete') _confirmDelete(lending);
+              if (action == 'unsettle') _unsettle(lending);
+              if (action == 'delete') _delete(lending);
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'edit', child: Text('Edit')),
-              PopupMenuItem(value: 'delete', child: Text('Delete')),
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'edit', child: Text('Edit')),
+              if (lending.isSettled)
+                const PopupMenuItem(value: 'unsettle', child: Text('Unsettle')),
+              const PopupMenuItem(value: 'delete', child: Text('Delete')),
             ],
           ),
         ],
@@ -459,54 +501,27 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     final title = hasSearch
         ? 'No matching lending entries'
         : hasRecords
-            ? _filter == _LendingFilter.settled
-                ? 'No settled entries'
-                : 'No active lendings'
-            : 'No lending entries yet';
+        ? _filter == _LendingFilter.settled
+              ? 'No settled entries'
+              : 'No active lendings'
+        : 'No lending entries yet';
     final message = hasSearch
         ? 'Try a different friend name or note.'
         : hasRecords
-            ? 'Switch filters or record a new lending entry.'
-            : 'Track money you gave or owe so every balance stays clear.';
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xxl),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              hasSearch
-                  ? Icons.search_off_rounded
-                  : Icons.people_alt_outlined,
-              size: 64,
-              color: scheme.muted.withValues(alpha: 0.55),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: AppType.headline,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: scheme.muted, fontSize: AppType.label),
-            ),
-            if (!hasRecords && !hasSearch) ...[
-              const SizedBox(height: AppSpacing.lg),
-              FilledButton.icon(
-                onPressed: () => _showLendingSheet(context),
-                icon: const Icon(Icons.add_rounded),
-                label: const Text('Record lending'),
-              ),
-            ],
-          ],
-        ),
-      ),
+        ? 'Switch filters or record a new lending entry.'
+        : 'Track money you gave or owe so every balance stays clear.';
+    return EmptyState(
+      icon: hasSearch ? Icons.search_off_rounded : Icons.people_alt_outlined,
+      iconColor: scheme.muted.withValues(alpha: 0.55),
+      title: title,
+      subtitle: message,
+      action: !hasRecords && !hasSearch
+          ? AppButton(
+              label: 'Record lending',
+              icon: Icons.add_rounded,
+              onPressed: () => _showLendingSheet(context),
+            )
+          : null,
     );
   }
 
@@ -517,13 +532,41 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     try {
       await ref.read(lendingProvider.notifier).settle(lending.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Marked as settled')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Marked as settled')));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not settle this entry. Try again.')),
+        const SnackBar(
+          content: Text('Could not settle this entry. Try again.'),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _settlingIds.remove(lending.id));
+    }
+  }
+
+  Future<void> _unsettle(Lending lending) async {
+    if (_settlingIds.contains(lending.id)) return;
+    setState(() => _settlingIds.add(lending.id));
+    HapticFeedback.lightImpact();
+    try {
+      // Settlement stores no extra state, so undoing it is the same write with
+      // the flag cleared; every balance and summary recomputes from it.
+      await ref
+          .read(lendingProvider.notifier)
+          .updateLending(lending.copyWith(isSettled: false));
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Marked as unsettled')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not unsettle this entry. Try again.'),
+        ),
       );
     } finally {
       if (mounted) setState(() => _settlingIds.remove(lending.id));
@@ -534,88 +577,79 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     String friendName,
     List<Lending> activeEntries,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Settle all with $friendName?'),
-        content: Text(
-          'This will mark ${activeEntries.length} active '
-          '${activeEntries.length == 1 ? 'entry' : 'entries'} as settled.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Settle all'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+    if (_settlingAll) return;
+    setState(() => _settlingAll = true);
     try {
-      final count = await ref
-          .read(lendingProvider.notifier)
-          .settleAllForFriend(friendName);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$count entries marked as settled')),
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Settle all with $friendName?'),
+          content: Text(
+            'This will mark ${activeEntries.length} active '
+            '${activeEntries.length == 1 ? 'entry' : 'entries'} as settled.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            AppButton(
+              label: 'Settle all',
+              onPressed: () => Navigator.pop(dialogContext, true),
+            ),
+          ],
+        ),
       );
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not settle these entries. Try again.')),
-      );
+      if (confirmed != true || !mounted) return;
+      try {
+        final count = await ref
+            .read(lendingProvider.notifier)
+            .settleAllForFriend(friendName);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$count entries marked as settled')),
+        );
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not settle these entries. Try again.'),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _settlingAll = false);
     }
   }
 
-  Future<void> _confirmDelete(Lending lending) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Delete lending entry?'),
-        content: Text(
-          'Remove the ${formatMoney(lending.amount, currency: ref.read(appSettingsProvider).currency)} '
-          'entry with ${lending.friendName}?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
+  /// Deletes immediately, matching expenses/income: the Undo banner is the
+  /// confirmation, so a second "are you sure?" dialog would ask twice.
+  Future<void> _delete(Lending lending) async {
     try {
-      final deleted = await ref.read(lendingProvider.notifier).deleteLending(
-            lending.id,
-          );
+      final deleted = await ref
+          .read(lendingProvider.notifier)
+          .deleteLending(lending.id);
       if (deleted == null || !mounted) return;
+      HapticFeedback.mediumImpact();
       final messenger = ScaffoldMessenger.of(context);
       messenger.clearMaterialBanners();
       messenger.showMaterialBanner(
         MaterialBanner(
           content: Text('${lending.friendName} entry deleted'),
-          leading: Icon(Icons.delete_outline, color: SchemeTheme.of(context).error),
+          leading: Icon(
+            Icons.delete_outline,
+            color: SchemeTheme.of(context).error,
+          ),
           forceActionsBelow: true,
           actions: [
             TextButton(
               onPressed: () async {
+                HapticFeedback.lightImpact();
                 messenger.hideCurrentMaterialBanner();
                 try {
-                  await ref.read(lendingProvider.notifier).restoreLending(deleted);
-                  if (mounted) {
-                    messenger.showSnackBar(
-                      const SnackBar(content: Text('Lending entry restored')),
-                    );
-                  }
+                  await ref
+                      .read(lendingProvider.notifier)
+                      .restoreLending(deleted);
                 } catch (_) {
                   if (mounted) {
                     messenger.showSnackBar(
@@ -636,7 +670,9 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not delete this entry. Try again.')),
+        const SnackBar(
+          content: Text('Could not delete this entry. Try again.'),
+        ),
       );
     }
   }
@@ -646,10 +682,10 @@ class _LendingScreenState extends ConsumerState<LendingScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.sheetTop),
       builder: (_) => _LendingSheet(initial: lending),
     );
   }
@@ -669,10 +705,46 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
   late final TextEditingController _amountController;
   late final TextEditingController _noteController;
   late bool _iGave;
+  // Both date-only: lending entries are grouped/displayed by day, and the
+  // guard diff must not fire on a time-of-day the user never touched.
+  late DateTime _date;
+  late final DateTime _initialDate;
   bool _saving = false;
   String? _error;
 
   bool get _editing => widget.initial != null;
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+    );
+    if (picked != null && mounted) {
+      setState(() => _date = dateOnly(picked));
+    }
+  }
+
+  /// Edits diff against the stored entry; a new entry is dirty once anything
+  /// is typed, the direction moves off its default, or the date leaves today.
+  bool _hasInput() {
+    final initial = widget.initial;
+    final dateChanged = !isSameDay(_date, _initialDate);
+    if (initial == null) {
+      return _nameController.text.trim().isNotEmpty ||
+          _amountController.text.trim().isNotEmpty ||
+          _noteController.text.trim().isNotEmpty ||
+          !_iGave ||
+          dateChanged;
+    }
+    if (_nameController.text.trim() != initial.friendName) return true;
+    if (parsePositiveAmount(_amountController.text) != initial.amount) {
+      return true;
+    }
+    if (_noteController.text.trim() != initial.note.trim()) return true;
+    return _iGave != initial.isIGave || dateChanged;
+  }
 
   @override
   void initState() {
@@ -684,6 +756,8 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
     );
     _noteController = TextEditingController(text: initial?.note ?? '');
     _iGave = initial?.isIGave ?? true;
+    _initialDate = dateOnly(initial?.date ?? DateTime.now());
+    _date = _initialDate;
   }
 
   @override
@@ -695,6 +769,7 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final name = _nameController.text.trim();
     final amount = parsePositiveAmount(_amountController.text);
     if (name.isEmpty || amount == null) {
@@ -711,7 +786,7 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
       friendName: name,
       amount: amount,
       isIGave: _iGave,
-      date: initial?.date ?? DateTime.now(),
+      date: _date,
       note: _noteController.text.trim(),
       isSettled: initial?.isSettled ?? false,
     );
@@ -744,7 +819,7 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
   Widget build(BuildContext context) {
     final scheme = SchemeTheme.of(context);
     final currency = ref.read(appSettingsProvider).currency;
-    return Padding(
+    final sheet = Padding(
       padding: EdgeInsets.only(
         left: AppSpacing.lg,
         right: AppSpacing.lg,
@@ -756,32 +831,34 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: scheme.muted.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(2),
-                ),
+            AppSheetHeader(
+              title: _editing ? 'Edit Lending' : 'Record Lending',
+              showGrabber: true,
+              padding: EdgeInsets.zero,
+              trailing: IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: 'Close',
+                color: scheme.muted,
+                onPressed: _saving
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            Text(
-              _editing ? 'Edit Lending' : 'Record Lending',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('I gave')),
-                ButtonSegment(value: false, label: Text('I owe')),
+            Row(
+              children: [
+                AppPill(
+                  label: 'I gave',
+                  selected: _iGave,
+                  onTap: () => setState(() => _iGave = true),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                AppPill(
+                  label: 'I owe',
+                  selected: !_iGave,
+                  onTap: () => setState(() => _iGave = false),
+                ),
               ],
-              selected: {_iGave},
-              onSelectionChanged: (selection) =>
-                  setState(() => _iGave = selection.first),
             ),
             const SizedBox(height: AppSpacing.md),
             TextField(
@@ -795,10 +872,40 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
             const SizedBox(height: AppSpacing.md),
             TextField(
               controller: _amountController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               decoration: InputDecoration(
                 labelText: 'Amount ($currency)',
                 prefixIcon: const Icon(Icons.payments_outlined),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            // Date — mirrors the expense pickers (calendar icon + formatted
+            // day); on edit it starts from the stored entry's day.
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                icon: Icon(
+                  Icons.calendar_today,
+                  size: 16,
+                  color: scheme.primary,
+                ),
+                label: Text(
+                  DateFormat('d MMM yyyy').format(_date),
+                  style: TextStyle(color: scheme.primary),
+                ),
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(
+                    color: scheme.border,
+                    width: AppStroke.hairline,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: AppRadius.buttonAll,
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
+                onPressed: _pickDate,
               ),
             ),
             const SizedBox(height: AppSpacing.md),
@@ -818,17 +925,19 @@ class _LendingSheetState extends ConsumerState<_LendingSheet> {
               ),
             ],
             const SizedBox(height: AppSpacing.lg),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(_saving ? 'Saving…' : _editing ? 'Update' : 'Save'),
-              ),
+            AppButton(
+              label: _editing ? 'Update' : 'Save',
+              expand: true,
+              onPressed: _saving ? null : _save,
             ),
           ],
         ),
       ),
+    );
+    return UnsavedChangesGuard(
+      hasChanges: _hasInput,
+      isBusy: () => _saving,
+      child: sheet,
     );
   }
 }

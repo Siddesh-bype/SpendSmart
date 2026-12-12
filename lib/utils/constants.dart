@@ -1,16 +1,26 @@
 import 'package:flutter/material.dart';
 
+/// One wording for "the user never set a monthly budget", shared by Home,
+/// Insights and Budget. Each of those screens used to render a fabricated
+/// figure (₹0, 85/100, 0% used) in this state.
+const String noBudgetLabel = 'No budget set';
+
 /// Category hues shared by the built-in category model and group avatars.
 /// Screen theming lives in [Scheme] / [SchemeTheme] (see theme.dart).
+///
+/// Seven ocean-harmonised hues instead of the old terracotta/sky/cyan set:
+/// the first three ride the brand blues, the rest are restrained ledger
+/// tones. These are the *light* values (dark mode has its own set in
+/// [Scheme]); every one is ≥4.5:1 on its own theme background, so the hue is
+/// safe as text, not just as a mark.
 class AppColors {
-  // Category Colors — vibrant enough for both modes
-  static const Color food = Color(0xFFE07B6A); // Soft terracotta
-  static const Color transport = Color(0xFF29B6F6); // Sky blue (brighter)
-  static const Color shopping = Color(0xFF26C6DA); // Bright cyan
-  static const Color health = Color(0xFF4CAF7D); // Mint green
-  static const Color entertainment = Color(0xFFF4A639); // Amber
-  static const Color bills = Color(0xFFAB7FE8); // Soft purple (brighter)
-  static const Color other = Color(0xFF90A4AE); // Light slate (brighter)
+  static const Color food = Color(0xFFB4432B); // 5.25:1 on light paper
+  static const Color transport = Color(0xFF0F4C75); // 8.58:1 — brand navy
+  static const Color shopping = Color(0xFF1F7A8C); // 4.70:1 — brand teal
+  static const Color health = Color(0xFF2F7D4F); // 4.76:1
+  static const Color entertainment = Color(0xFFA15C07); // 4.90:1
+  static const Color bills = Color(0xFF6A4C93); // 6.47:1
+  static const Color other = Color(0xFF5A6B77); // 5.21:1
 
   static const List<Color> categoryColors = [
     food,
@@ -23,83 +33,131 @@ class AppColors {
   ];
 }
 
-/// New redesign palette (plan §0.2). ADDITIVE — existing [AppColors] stays.
+/// The four-colour brand palette, split into light and dark themes.
 ///
-/// Contrast (WCAG) notes, computed 2026-10-04:
-/// - dark muted #9AA6C2 vs deep navy-black remains comfortably above 4.5:1
-/// - dark ink #E9EDF5 remains high-contrast on the deep navy-black base
-/// - light primary #3F72AF vs light bg 4.64:1, vs white 4.96:1
-/// - dark primary/focus #9AB8EE remains high-contrast on the dark base
-/// - dark CTA text #00021A on ink fill; white on light CTA (#3F72AF) 4.96:1
-/// - Semantic trio: dark success #4ADE80 11.11 / warning #FBBF24 11.59 /
-///   error #F87171 7.00 vs #010736; light success #1B7A4A 5.01 /
-///   warning #8A5A00 5.55 / error #B42318 6.16 vs #F9F7F7 (all ≥4.5 vs
-///   their own theme bg AND vs their theme surface).
-///   NOTE: no single hex can pass 4.5:1 on BOTH backgrounds, so trio values
-///   are per-theme — dark values on dark bg, light values on light bg.
-/// - Category hues are likewise per-theme; each ≥4.5:1 on its own theme bg.
-///   Dark set vs #010736; light set vs #F9F7F7 / #FFFFFF noted in comments.
+/// Raw palette: ink `#1B262C`, deep blue `#0F4C75`, mid blue `#3282B8`,
+/// pale blue `#BBE1FA`. Light mode is paper with navy ink; dark mode is the
+/// ink itself as the base. `#3282B8` is a *mark* colour (bars, focus rings,
+/// fills) — at 4.18:1 on white it is not safe as body text, so anything
+/// textual resolves through [readableOn] first.
+///
+/// Contrast (WCAG, computed against each theme's own background):
+/// - light ink 15.9:1 · light muted 6.74:1 · light primary 8.59:1
+/// - dark ink 14.2:1 · dark muted 7.05:1 · dark primary 11.24:1
+/// - light CTA text on primary 9.09:1; dark CTA text on fill 11.24:1
+/// - Semantic trio, light vs #F5F9FC: success 5.05 · warning 5.60 · error 6.21
+/// - Semantic trio, dark vs #1B262C: success 8.86 · warning 9.24 · error 5.58
+/// - Category hues are per-theme; ratios listed on each value.
+/// - `darkMuted` on the pale-blue tint (used for disabled controls) is 4.55:1,
+///   so disabled text stays legible without a one-off colour.
 class Scheme {
-  // ---- Dark theme ----
-  // Deep navy-black keeps the app darker without losing the blue brand tone.
-  static const Color darkBg = Color(0xFF00021A);
-  static const Color darkSurface = Color(0xFF080F2E);
-  static const Color darkElevated = Color(0xFF172957); // sparingly
-  static const Color darkInk = Color(0xFFE9EDF5);
-  static const Color darkMuted = Color(0xFF9AA6C2); // 7.93:1 vs darkBg
-  static const Color darkBorder = Color(0x1AE9EDF5); // ink @ ~10% alpha
-  static const Color darkPrimary = Color(0xFF9AB8EE);
-  static const Color darkCtaFill = darkInk;
-  static const Color darkCtaText = darkBg; // 16.50:1 on ink fill
+  // ---- Dark theme: the ink colour itself as the base ----
+  static const Color darkBg = Color(0xFF1B262C);
+  static const Color darkSurface = Color(0xFF223038);
+  static const Color darkElevated = Color(0xFF2B3D48);
+  static const Color darkInk = Color(0xFFE6F1F7); // 14.2:1 vs darkBg
+  static const Color darkMuted = Color(0xFF9FB2BE); // 7.05:1 vs darkBg
+  static const Color darkBorder = Color(0x1AE6F1F7); // ink @ ~10% alpha
+  static const Color darkPrimary = Color(0xFFBBE1FA); // 11.24:1 vs darkBg
+  static const Color darkAccent = Color(0xFF3282B8); // marks only, 3.2:1
+  static const Color darkCtaFill = darkPrimary;
+  static const Color darkCtaText = darkBg; // 11.24:1 on fill
 
   // Dark semantic trio (ratios in class doc)
   static const Color darkSuccess = Color(0xFF4ADE80);
   static const Color darkWarning = Color(0xFFFBBF24);
   static const Color darkError = Color(0xFFF87171);
 
-  // Dark category hues (vs #010736): food 8.5 · transport 10.0 · shopping 11.4 ·
-  // health 10.6 · entertainment 11.6 · bills 8.6 · other 10.1
-  static const Color darkFood = Color(0xFFF0937E);
-  static const Color darkTransport = Color(0xFF6FC3F7);
-  static const Color darkShopping = Color(0xFF5AD8E6);
-  static const Color darkHealth = Color(0xFF6FD3A5);
-  static const Color darkEntertainment = Color(0xFFF7C04A);
-  static const Color darkBills = Color(0xFFC39BF2);
-  static const Color darkOther = Color(0xFFAEBEC8);
+  // Dark category hues vs #1B262C
+  static const Color darkFood = Color(0xFFF0907A); // 6.60:1
+  static const Color darkTransport = Color(0xFF7FB6DA); // 7.06:1
+  static const Color darkShopping = Color(0xFF5FC8D8); // 7.90:1
+  static const Color darkHealth = Color(0xFF74D3A2); // 8.51:1
+  static const Color darkEntertainment = Color(0xFFE8B25C); // 8.05:1
+  static const Color darkBills = Color(0xFFB79BE6); // 6.50:1
+  static const Color darkOther = Color(0xFFA9B9C3); // 7.66:1
 
   static const Color darkFocus = darkPrimary;
 
-  // ---- Light theme (plan §0.2, ColorHunt f9f7f7/dbe2ef/3f72af/112d4e) ----
-  static const Color lightBg = Color(0xFFF9F7F7);
+  // ---- Light theme: paper with navy ink ----
+  static const Color lightBg = Color(0xFFF5F9FC);
   static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightTint = Color(0xFFDBE2EF);
-  static const Color lightInk = Color(0xFF112D4E);
-  static const Color lightPrimary = Color(0xFF3F72AF);
-  static const Color lightMuted = Color(0xFF5C6B80); // 5.08:1 vs lightBg
-  static const Color lightBorder = Color(0x1A112D4E); // ink @ ~10% alpha
+  static const Color lightTint = Color(0xFFBBE1FA); // pale blue
+  static const Color lightInk = Color(0xFF1B262C); // 15.9:1 vs lightBg
+  static const Color lightPrimary = Color(0xFF0F4C75); // 8.59:1 vs lightBg
+  static const Color lightAccent = Color(0xFF3282B8); // marks only, 3.95:1
+  static const Color lightMuted = Color(0xFF4A5A66); // 6.74:1 vs lightBg
+  static const Color lightBorder = Color(0x1A1B262C); // ink @ ~10% alpha
   static const Color lightCtaFill = lightPrimary;
-  static const Color lightCtaText = Color(0xFFFFFFFF); // 4.96:1 on primary
+  static const Color lightCtaText = Color(0xFFFFFFFF); // 9.09:1 on primary
 
   // Light semantic trio (ratios in class doc)
   static const Color lightSuccess = Color(0xFF1B7A4A);
   static const Color lightWarning = Color(0xFF8A5A00);
   static const Color lightError = Color(0xFFB42318);
 
-  // Light category hues (vs #F9F7F7, vs white in parens): food 5.7 (6.1) ·
-  // transport 5.7 (6.1) · shopping 4.5 (4.8) · health 5.0 (5.3) ·
-  // entertainment 5.4 (5.7) · bills 5.4 (5.7) · other 5.7 (6.1)
-  static const Color lightFood = Color(0xFFAE3B2D);
-  static const Color lightTransport = Color(0xFF1565A8);
-  static const Color lightShopping = Color(0xFF0E7C96);
-  static const Color lightHealth = Color(0xFF1E7A52);
-  static const Color lightEntertainment = Color(0xFF856005);
-  static const Color lightBills = Color(0xFF7A4BC8);
-  static const Color lightOther = Color(0xFF54646E);
+  // Light category hues vs #F5F9FC
+  static const Color lightFood = Color(0xFFB4432B); // 5.25:1
+  static const Color lightTransport = Color(0xFF0F4C75); // 8.58:1
+  static const Color lightShopping = Color(0xFF1F7A8C); // 4.70:1
+  static const Color lightHealth = Color(0xFF2F7D4F); // 4.76:1
+  static const Color lightEntertainment = Color(0xFFA15C07); // 4.90:1
+  static const Color lightBills = Color(0xFF6A4C93); // 6.47:1
+  static const Color lightOther = Color(0xFF5A6B77); // 5.21:1
 
-  static const Color lightFocus = lightPrimary; // 4.64:1 vs lightBg
+  static const Color lightFocus = lightPrimary; // 8.59:1 vs lightBg
 
   /// Legible ink tone for glyphs drawn on top of a user-picked avatar
-  /// color: light ink on dark fills, dark ink on light fills.
-  static Color onAvatar(Color c) =>
-      c.computeLuminance() > 0.45 ? lightInk : darkInk;
+  /// color: deep ink on light fills, white on dark fills. (Dark ink would be
+  /// prettier, but on the mid-dark category hues it caps out at 4.3:1 where
+  /// white clears 4.5:1.)
+  static Color onAvatar(Color c) {
+    final opaque = c.withValues(alpha: 1.0);
+    return _contrast(lightInk, opaque) >= _contrast(lightCtaText, opaque)
+        ? lightInk
+        : lightCtaText;
+  }
+
+  static double _contrast(Color a, Color b) {
+    final la = a.computeLuminance();
+    final lb = b.computeLuminance();
+    final hi = la > lb ? la : lb;
+    final lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  /// Adjusts [color] along HSL lightness (preserving hue) until its WCAG
+  /// contrast ratio against [bg] is at least [minContrast] (default 4.5:1).
+  static Color readableOn(
+    Color color,
+    Color bg, {
+    double minContrast = 4.5,
+  }) {
+    final opaque = color.withValues(alpha: 1.0);
+    final composited = Color.alphaBlend(
+      opaque.withValues(alpha: color.a),
+      bg,
+    );
+    if (_contrast(composited, bg) >= minContrast) {
+      return color;
+    }
+    final hsl = HSLColor.fromColor(composited);
+    final bgIsLight = bg.computeLuminance() > 0.179;
+    final step = bgIsLight ? -0.02 : 0.02;
+    var lightness = hsl.lightness;
+    for (var i = 0; i < 50; i++) {
+      lightness = (lightness + step).clamp(0.0, 1.0);
+      final candidate = hsl.withLightness(lightness).toColor();
+      final blended = Color.alphaBlend(
+        candidate.withValues(alpha: color.a),
+        bg,
+      );
+      if (_contrast(blended, bg) >= minContrast) {
+        return color.a == 1.0 ? candidate : candidate.withValues(alpha: color.a);
+      }
+      if (lightness == 0.0 || lightness == 1.0) break;
+    }
+    final fallback = bgIsLight ? lightInk : darkInk;
+    return color.a == 1.0 ? fallback : fallback.withValues(alpha: color.a);
+  }
 }

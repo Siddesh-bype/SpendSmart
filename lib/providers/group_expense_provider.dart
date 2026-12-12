@@ -35,4 +35,13 @@ class GroupExpenseNotifier extends Notifier<List<GroupExpense>> {
     await ref.read(storageServiceProvider).saveGroupExpense(updated);
     _reload();
   }
+
+  Future<void> unsettleExpense(String id) async {
+    final index = state.indexWhere((e) => e.id == id);
+    if (index == -1) return;
+    final expense = state[index];
+    final updated = expense.copyWith(isSettled: false);
+    await ref.read(storageServiceProvider).saveGroupExpense(updated);
+    _reload();
+  }
 }
